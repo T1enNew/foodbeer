@@ -1,0 +1,453 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  STAFF
+  KDS
+}
+
+enum TableStatus {
+  EMPTY
+  OCCUPIED
+  WAITING_PAYMENT
+  DISABLED
+}
+
+enum Station {
+  KITCHEN
+  BAR
+}
+
+enum OrderStatus {
+  OPEN
+  WAITING_PAYMENT
+  PAID
+  CANCELLED
+}
+
+enum OrderSource {
+  CUSTOMER_QR
+  STAFF
+  CUSTOMER_ONLINE
+}
+
+enum BatchStatus {
+  PENDING_UNDO
+  AWAIT_STAFF_CONFIRM
+  SENT_TO_KITCHEN
+  CANCELLED_BY_CUSTOMER
+}
+
+enum OrderItemStatus {
+  PENDING_UNDO
+  AWAIT_STAFF_CONFIRM
+  SENT_TO_KITCHEN
+  PREPARING
+  READY
+  SERVED
+  VOIDED
+}
+
+enum AdjustmentAction {
+  VOID
+  DISCOUNT
+  MOVE_TABLE
+}
+
+enum ApprovalStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+}
+
+enum PaymentMethod {
+  CASH
+  VIETQR
+  CARD
+  WALLET
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum PrintJobType {
+  KITCHEN_TICKET
+  BAR_TICKET
+  PRE_BILL
+  RECEIPT
+}
+
+enum QuickRequestStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+enum ScheduleStatus {
+  SCHEDULED
+  CHECKED_IN
+  COMPLETED
+  OFF
+}
+
+enum ReservationType {
+  STANDARD
+  PRE_ORDER
+}
+
+enum ReservationStatus {
+  PENDING_DEPOSIT
+  CONFIRMED
+  CHECKED_IN
+  CANCELLED
+}
+
+model Branch {
+  id                 String   @id @default(cuid())
+  tenantId           String   @default("tenant-default")
+  name               String
+  address            String
+  phone              String?
+  undoSeconds        Int      @default(20)
+  highValueThreshold Int      @default(200000)
+  staffVoidLimit     Int      @default(50000)
+  bankCode           String   @default("MB")
+  bankAccount        String   @default("0988888888")
+  bankAccountName    String   @default("FOODBEER QUAN NHAU")
+  configJson         Json?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  users         User[]
+  tables        Table[]
+  menuItems     MenuItem[]
+  shifts        Shift[]
+  schedules     StaffSchedule[]
+  printJobs     PrintJob[]
+  quickRequests QuickRequest[]
+  auditLogs     AuditLog[]
+  reservations  Reservation[]
+  zoneSpaces    ZoneSpace[]
+}
+
+model User {
+  id              String   @id @default(cuid())
+  branchId        String
+  branch          Branch   @relation(fields: [branchId], references: [id])
+  username        String   @unique
+  passwordHash    String
+  fullName        String
+  role            Role
+  permissionsJson Json?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  openedSessions   TableSession[]   @relation("OpenedSessions")
+  confirmedBatches OrderBatch[]     @relation("ConfirmedBatches")
+  requestedAdj     ItemAdjustment[] @relation("RequestedAdj")
+  approvedAdj      ItemAdjustment[] @relation("ApprovedAdj")
+  shifts           Shift[]
+  schedules        StaffSchedule[]
+  auditLogs        AuditLog[]
+}
+
+model Table {
+  id        String      @id @default(cuid())
+  branchId  String
+  branch    Branch      @relation(fields: [branchId], references: [id])
+  zone      String
+  code      String
+  name      String
+  capacity  Int         @default(4)
+  qrToken   String      @unique
+  status    TableStatus @default(EMPTY)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  sessions      TableSession[]
+  quickRequests QuickRequest[]
+
+  @@unique([branchId, code])
+}
+
+model TableSession {
+  id         String    @id @default(cuid())
+  tableId    String
+  table      Table     @relation(fields: [tableId], references: [id])
+  openedById String?
+  openedBy   User?     @relation("OpenedSessions", fields: [openedById], references: [id])
+  guestCount Int       @default(2)
+  openedAt   DateTime  @default(now())
+  closedAt   DateTime?
+  isActive   Boolean   @default(true)
+
+  orders        Order[]
+  quickRequests QuickRequest[]
+}
+
+model MenuItem {
+  id             String   @id @default(cuid())
+  branchId       String
+  branch         Branch   @relation(fields: [branchId], references: [id])
+  category       String
+  name           String
+  description    String?
+  imageUrl       String?
+  unit           String   @default("Phần")
+  price          Int
+  costCogs       Int      @default(0)
+  station        Station  @default(KITCHEN)
+  isAvailable    Boolean  @default(true)
+  requireConfirm Boolean  @default(false)
+  optionsJson    Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  orderItems       OrderItem[]
+  reservationItems ReservationItem[]
+}
+
+model Order {
+  id               String      @id @default(cuid())
+  sessionId        String
+  session          TableSession @relation(fields: [sessionId], references: [id])
+  orderNumber      String      @unique
+  status           OrderStatus @default(OPEN)
+  subtotal         Int         @default(0)
+  discount         Int         @default(0)
+  total            Int         @default(0)
+  preBillPrintedAt DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  batches   OrderBatch[]
+  payments  Payment[]
+  printJobs PrintJob[]
+}
+
+model OrderBatch {
+  id            String      @id @default(cuid())
+  orderId       String
+  order         Order       @relation(fields: [orderId], references: [id])
+  batchNo       Int         @default(1)
+  source        OrderSource
+  status        BatchStatus
+  undoExpiresAt DateTime?
+  confirmedById String?
+  confirmedBy   User?       @relation("ConfirmedBatches", fields: [confirmedById], references: [id])
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  items OrderItem[]
+}
+
+model OrderItem {
+  id                String          @id @default(cuid())
+  batchId           String
+  batch             OrderBatch      @relation(fields: [batchId], references: [id])
+  menuItemId        String
+  menuItem          MenuItem        @relation(fields: [menuItemId], references: [id])
+  itemNameSnapshot  String
+  stationSnapshot   Station
+  qty               Int
+  unitPriceSnapshot Int
+  costCogsSnapshot  Int             @default(0)
+  discountAmount    Int             @default(0)
+  optionsJson       Json?
+  note              String?
+  orderedByRole     OrderSource
+  priorityFlag      Boolean         @default(false)
+  status            OrderItemStatus
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  adjustments ItemAdjustment[]
+}
+
+model ItemAdjustment {
+  id               String           @id @default(cuid())
+  orderItemId      String
+  orderItem        OrderItem        @relation(fields: [orderItemId], references: [id])
+  action           AdjustmentAction
+  reasonCode       String
+  note             String?
+  discountAmount   Int              @default(0)
+  targetTableId    String?
+  replacedByItemId String?
+  status           ApprovalStatus   @default(PENDING_APPROVAL)
+  requestedById    String
+  requestedBy      User             @relation("RequestedAdj", fields: [requestedById], references: [id])
+  approvedById     String?
+  approvedBy       User?            @relation("ApprovedAdj", fields: [approvedById], references: [id])
+  approvalNote     String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  orderId        String
+  order          Order         @relation(fields: [orderId], references: [id])
+  method         PaymentMethod
+  amount         Int
+  providerRef    String?
+  idempotencyKey String        @unique
+  status         PaymentStatus @default(PENDING)
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+}
+
+model Shift {
+  id           String      @id @default(cuid())
+  branchId     String
+  branch       Branch      @relation(fields: [branchId], references: [id])
+  staffId      String
+  staff        User        @relation(fields: [staffId], references: [id])
+  openedCash   Int         @default(0)
+  cashSales    Int         @default(0)
+  nonCashSales Int         @default(0)
+  expensesJson Json?
+  countedCash  Int?
+  variance     Int?
+  status       ShiftStatus @default(OPEN)
+  openedAt     DateTime    @default(now())
+  closedAt     DateTime?
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  branchId   String
+  branch     Branch   @relation(fields: [branchId], references: [id])
+  actorId    String?
+  actor      User?    @relation(fields: [actorId], references: [id])
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String
+  reason     String?
+  beforeJson Json?
+  afterJson  Json?
+  createdAt  DateTime @default(now())
+}
+
+model PrintJob {
+  id          String       @id @default(cuid())
+  branchId    String
+  branch      Branch       @relation(fields: [branchId], references: [id])
+  orderId     String?
+  order       Order?       @relation(fields: [orderId], references: [id])
+  type        PrintJobType
+  station     String
+  title       String
+  payloadJson Json
+  status      String       @default("PRINTED_VIRTUAL")
+  createdAt   DateTime     @default(now())
+}
+
+model QuickRequest {
+  id        String             @id @default(cuid())
+  branchId  String
+  branch    Branch             @relation(fields: [branchId], references: [id])
+  tableId   String
+  table     Table              @relation(fields: [tableId], references: [id])
+  sessionId String
+  session   TableSession       @relation(fields: [sessionId], references: [id])
+  type      String
+  note      String?
+  status    QuickRequestStatus @default(PENDING)
+  handledBy String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+}
+
+model StaffSchedule {
+  id        String         @id @default(cuid())
+  branchId  String
+  branch    Branch         @relation(fields: [branchId], references: [id])
+  userId    String
+  user      User           @relation(fields: [userId], references: [id])
+  workDate  String
+  shiftName String
+  startTime String
+  endTime   String
+  status    ScheduleStatus @default(SCHEDULED)
+  bonus     Int            @default(0)
+  penalty   Int            @default(0)
+  note      String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+}
+
+model Reservation {
+  id             String            @id @default(cuid())
+  code           String            @unique
+  branchId       String
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  type           ReservationType   @default(STANDARD)
+  status         ReservationStatus @default(CONFIRMED)
+  guestName      String
+  guestPhone     String
+  guestCount     Int               @default(4)
+  zone           String            @default("Sân vườn")
+  reservedAt     DateTime
+  note           String?
+  preOrderTotal  Int               @default(0)
+  depositAmount  Int               @default(0)
+  depositPaidAt  DateTime?
+  depositRef     String?
+  cancelDeadline DateTime
+  cancelledAt    DateTime?
+  cancelReason   String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  items ReservationItem[]
+}
+
+model ReservationItem {
+  id                String      @id @default(cuid())
+  reservationId     String
+  reservation       Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  menuItemId        String
+  menuItem          MenuItem    @relation(fields: [menuItemId], references: [id])
+  itemNameSnapshot  String
+  unitPriceSnapshot Int
+  qty               Int         @default(1)
+  note              String?
+}
+
+model ZoneSpace {
+  id           String   @id @default(cuid())
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id])
+  name         String
+  tag          String   @default("Không gian")
+  capacityText String   @default("4 – 8 khách")
+  shortDesc    String?
+  description  String?
+  imageUrl     String?
+  sortOrder    Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([branchId, name])
+}

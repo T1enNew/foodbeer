@@ -1,0 +1,202 @@
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Role, ScheduleStatus } from '@prisma/client';
+import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { JwtAuthGuard } from '../auth/jwt.guard';
+import { Roles } from '../auth/roles.decorator';
+import { AdminService } from './admin.service';
+
+class UpdateConfigDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  undoSeconds?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  highValueThreshold?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  staffVoidLimit?: number;
+
+  @IsOptional()
+  @IsString()
+  bankCode?: string;
+
+  @IsOptional()
+  @IsString()
+  bankAccount?: string;
+
+  @IsOptional()
+  @IsString()
+  bankAccountName?: string;
+}
+
+class CreateUserDto {
+  @IsString()
+  username: string;
+
+  @IsString()
+  password: string;
+
+  @IsString()
+  fullName: string;
+
+  @IsEnum(Role)
+  role: Role;
+}
+
+class CreateScheduleDto {
+  @IsString()
+  userId: string;
+
+  @IsString()
+  workDate: string;
+
+  @IsString()
+  shiftName: string;
+
+  @IsString()
+  startTime: string;
+
+  @IsString()
+  endTime: string;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
+class UpdateScheduleDto {
+  @IsOptional()
+  @IsString()
+  shiftName?: string;
+
+  @IsOptional()
+  @IsString()
+  startTime?: string;
+
+  @IsOptional()
+  @IsString()
+  endTime?: string;
+
+  @IsOptional()
+  @IsEnum(ScheduleStatus)
+  status?: ScheduleStatus;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  bonus?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  penalty?: number;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
+class OpenShiftDto {
+  @IsInt()
+  @Min(0)
+  openedCash: number;
+}
+
+class CloseShiftDto {
+  @IsInt()
+  @Min(0)
+  countedCash: number;
+}
+
+@ApiTags('Admin, Manager Operations, HR & Audit Log')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('admin')
+export class AdminController {
+  constructor(private readonly adminService: AdminService) {}
+
+  @Get('dashboard')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  getDashboard(@Req() req: any) {
+    return this.adminService.getDashboard(req.user.role);
+  }
+
+  @Get('orders')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  listOrders(@Query('limit') limit?: string) {
+    return this.adminService.listOrders(limit ? Number(limit) : 30);
+  }
+
+  @Get('users')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  listUsers() {
+    return this.adminService.listUsers();
+  }
+
+  @Post('users')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  createUser(@Body() dto: CreateUserDto, @Req() req: any) {
+    return this.adminService.createUser(dto, req.user);
+  }
+
+  @Patch('users/:id/toggle')
+  @Roles(Role.ADMIN)
+  toggleUser(@Param('id') id: string, @Req() req: any) {
+    return this.adminService.toggleUserActive(id, req.user);
+  }
+
+  @Get('schedules')
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  listSchedules(@Query('workDate') workDate?: string) {
+    return this.adminService.listSchedules(workDate);
+  }
+
+  @Post('schedules')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  createSchedule(@Body() dto: CreateScheduleDto, @Req() req: any) {
+    return this.adminService.createSchedule(dto, req.user);
+  }
+
+  @Patch('schedules/:id')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  updateSchedule(@Param('id') id: string, @Body() dto: UpdateScheduleDto, @Req() req: any) {
+    return this.adminService.updateSchedule(id, dto, req.user);
+  }
+
+  @Delete('schedules/:id')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  deleteSchedule(@Param('id') id: string, @Req() req: any) {
+    return this.adminService.deleteSchedule(id, req.user);
+  }
+
+  @Patch('config')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  updateConfig(@Body() dto: UpdateConfigDto, @Req() req: any) {
+    return this.adminService.updateBranchConfig(dto, req.user);
+  }
+
+  @Get('audit-logs')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  listAuditLogs(@Query('limit') limit?: string) {
+    return this.adminService.listAuditLogs(limit ? Number(limit) : 50);
+  }
+
+  @Post('shifts/open')
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  openShift(@Body() dto: OpenShiftDto, @Req() req: any) {
+    return this.adminService.openOrGetShift(dto.openedCash, req.user);
+  }
+
+  @Post('shifts/:id/close')
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  closeShift(@Param('id') id: string, @Body() dto: CloseShiftDto, @Req() req: any) {
+    return this.adminService.closeShift(id, dto.countedCash, req.user);
+  }
+}

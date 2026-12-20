@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Env files
+.env
+.env.local
+.env.*.local
+
+# Uploaded images
+backend/uploads/
+
+# Flutter / Dart
+frontend-mobile/.dart_tool/
+frontend-mobile/.packages
+frontend-mobile/build/
+frontend-mobile/.flutter-plugins
+frontend-mobile/.flutter-plugins-dependencies
+frontend-mobile/ios/Pods/
+frontend-mobile/android/.gradle/
+
+# OS & IDE
+.DS_Store
+.idea/
+*.log
+*.tsbuildinfo

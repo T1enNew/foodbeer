@@ -1,0 +1,131 @@
+import 'dart:convert';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+
+class ApiClient {
+  static String get baseUrl {
+    if (kIsWeb) return 'http://localhost:4000';
+    if (Platform.isAndroid) return 'http://10.0.2.2:4000';
+    return 'http://localhost:4000';
+  }
+
+  static String resolveImageUrl(String? url) {
+    if (url == null || url.trim().isEmpty) return '';
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    if (url.startsWith('/')) return '$baseUrl$url';
+    return '$baseUrl/$url';
+  }
+
+  String? token;
+
+  Map<String, String> _headers() => {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Future<dynamic> get(String path) async {
+    final res = await http.get(Uri.parse('$baseUrl$path'), headers: _headers());
+    return _decode(res);
+  }
+
+  Future<dynamic> post(String path, [Map<String, dynamic>? body]) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl$path'),
+      headers: _headers(),
+      body: body != null ? jsonEncode(body) : null,
+    );
+    return _decode(res);
+  }
+
+  Future<dynamic> patch(String path, [Map<String, dynamic>? body]) async {
+    final res = await http.patch(
+      Uri.parse('$baseUrl$path'),
+      headers: _headers(),
+      body: body != null ? jsonEncode(body) : null,
+    );
+    return _decode(res);
+  }
+
+  Future<dynamic> delete(String path) async {
+    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: _headers());
+    return _decode(res);
+  }
+
+  dynamic _decode(http.Response res) {
+    final data = res.body.isNotEmpty ? jsonDecode(res.body) : null;
+    if (res.statusCode >= 400) {
+      final msg = data is Map && data['message'] != null
+          ? (data['message'] is List
+              ? (data['message'] as List).join(', ')
+              : data['message'].toString())
+          : 'Lỗi kết nối (${res.statusCode})';
+      throw Exception(msg);
+    }
+    return data;
+  }
+}
+
+String formatNumber(num amount) {
+  final isNegative = amount < 0;
+  final s = amount.abs().round().toString();
+  final buf = StringBuffer();
+  for (int i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
+    buf.write(s[i]);
+  }
+  return '${isNegative ? '-' : ''}${buf.toString()}';
+}
+
+String formatVnd(num amount) => '${formatNumber(amount)}đ';
+
+int parseFormattedNumber(String raw) {
+  final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.isEmpty) return 0;
+  return int.tryParse(digits) ?? 0;
+}
+
+String getCleanInitials(String fullName, String username) {
+  final cleaned = (fullName.isNotEmpty ? fullName : username)
+      .replaceAll(RegExp(r'\([^)]*\)'), '')
+      .replaceAll(RegExp(r'[^a-zA-ZÀ-ỹ0-9\s]'), ' ')
+      .trim();
+  final words = cleaned.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+  if (words.length >= 2) {
+    return '${words.first[0]}${words.last[0]}'.toUpperCase();
+  }
+  final base = words.isNotEmpty ? words.first : (username.isNotEmpty ? username : 'U');
+  return base.substring(0, base.length >= 2 ? 2 : 1).toUpperCase();
+}
+
+/// Formatter tự động ngăn cách hàng nghìn (ví dụ 32000 -> 32.000), đồng bộ với MoneyInput trên Web.
+class ThousandsInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) {
+      return const TextEditingValue(text: '', selection: TextSelection.collapsed(offset: 0));
+    }
+    final formatted = formatNumber(int.parse(digits));
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
+
+class FoodBeerColors {
+  static const cream = Color(0xFFFAF7F2);
+  static const surface = Color(0xFFFFFFFF);
+  static const espresso = Color(0xFF231914);
+  static const terracotta = Color(0xFFDC531F);
+  static const terracottaSoft = Color(0xFFFCECE4);
+  static const muted = Color(0xFF746358);
+  static const subtle = Color(0xFF9A897D);
+  static const border = Color(0xFFE8DDD0);
+  static const borderSoft = Color(0xFFF0E8DE);
+  static const emerald = Color(0xFF059669);
+  static const amber = Color(0xFFD97706);
+  static const rose = Color(0xFFE11D48);
+}

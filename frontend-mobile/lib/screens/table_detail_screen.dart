@@ -1,0 +1,905 @@
+import 'package:flutter/material.dart';
+import '../core/api_client.dart';
+import '../widgets/table_widgets.dart';
+
+class TableDetailScreen extends StatefulWidget {
+  final ApiClient api;
+  final Map<String, dynamic> table;
+  final List<dynamic> menu;
+  final List<String> existingZones;
+  final bool canManageTables;
+  final VoidCallback onChanged;
+
+  const TableDetailScreen({
+    super.key,
+    required this.api,
+    required this.table,
+    required this.menu,
+    required this.existingZones,
+    required this.canManageTables,
+    required this.onChanged,
+  });
+
+  @override
+  State<TableDetailScreen> createState() => _TableDetailScreenState();
+}
+
+class _TableDetailScreenState extends State<TableDetailScreen> {
+  late Map<String, dynamic> _table;
+
+  @override
+  void initState() {
+    super.initState();
+    _table = Map<String, dynamic>.from(widget.table);
+  }
+
+  Future<void> _reloadTable() async {
+    final tables = await widget.api.get('/tables') as List<dynamic>;
+    final found = tables.firstWhere(
+      (t) => t['id'] == _table['id'],
+      orElse: () => _table,
+    );
+    if (mounted) setState(() => _table = Map<String, dynamic>.from(found));
+    widget.onChanged();
+  }
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: error ? FoodBeerColors.rose : FoodBeerColors.emerald,
+      ),
+    );
+  }
+
+  Future<void> _openTable() async {
+    try {
+      await widget.api.post('/tables/${_table['id']}/open', {'guestCount': _table['capacity'] ?? 4});
+      _snack('Đã mở phiên bàn & kích hoạt QR 0 PIN!');
+      await _reloadTable();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _closeEmptyTable() async {
+    try {
+      await widget.api.post('/tables/${_table['id']}/close');
+      _snack('Đã đóng phiên bàn trống!');
+      widget.onChanged();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _toggleDisable() async {
+    try {
+      final res = await widget.api.patch('/tables/${_table['id']}/toggle-disable');
+      _snack(res['status'] == 'DISABLED' ? 'Đã vô hiệu hóa bàn!' : 'Đã kích hoạt lại bàn!');
+      await _reloadTable();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _regenerateQr() async {
+    try {
+      await widget.api.post('/tables/${_table['id']}/regenerate-qr');
+      _snack('Đã cấp lại mã QR mới cho ${_table['name']}!');
+      await _reloadTable();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _editTable() async {
+    final saved = await showTableFormSheet(
+      context: context,
+      api: widget.api,
+      existingZones: widget.existingZones,
+      initialTable: _table,
+    );
+    if (saved == true) {
+      _snack('Đã cập nhật thông tin bàn!');
+      await _reloadTable();
+    }
+  }
+
+  Future<void> _deleteTable() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Xóa ${_table['name']}?'),
+        content: const Text('Chỉ có thể xóa bàn đang trống hoặc đã vô hiệu hóa.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: FoodBeerColors.rose),
+            child: const Text('Xóa bàn'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await widget.api.delete('/tables/${_table['id']}');
+      _snack('Đã xóa ${_table['name']}!');
+      widget.onChanged();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _openStaffOrderSheet() async {
+    final qtyMap = <String, int>{};
+    String search = '';
+    bool reviewStep = false;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: FoodBeerColors.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final availableMenu = widget.menu.where((m) => m['isAvailable'] != false).toList();
+          final filtered = availableMenu.where((m) {
+            if (search.trim().isEmpty) return true;
+            return (m['name'] ?? '').toString().toLowerCase().contains(search.trim().toLowerCase());
+          }).toList();
+
+          final selectedEntries = qtyMap.entries.where((e) => e.value > 0).toList();
+          final totalQty = selectedEntries.fold<int>(0, (s, e) => s + e.value);
+          num totalAmount = 0;
+          for (final entry in selectedEntries) {
+            final item = widget.menu.firstWhere(
+              (m) => m['id'] == entry.key,
+              orElse: () => null,
+            );
+            if (item != null) {
+              totalAmount += ((item['price'] ?? 0) as num) * entry.value;
+            }
+          }
+
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.84,
+            child: Column(
+              children: [
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: FoodBeerColors.border,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 12, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            reviewStep
+                                ? 'Xem lại giỏ món — ${_table['name']}'
+                                : 'Order hộ — ${_table['name']}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 17,
+                              color: FoodBeerColors.espresso,
+                            ),
+                          ),
+                          Text(
+                            reviewStep
+                                ? 'Kiểm tra lại các món đã chọn trước khi gửi bếp'
+                                : 'Chọn món rồi bấm Xem giỏ để xác nhận',
+                            style: const TextStyle(fontSize: 12, color: FoodBeerColors.muted),
+                          ),
+                        ],
+                      ),
+                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                ),
+                if (!reviewStep) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                    child: TextField(
+                      onChanged: (v) => setSheetState(() => search = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Tìm nhanh món ăn, bia...',
+                        prefixIcon: Icon(Icons.search, size: 20),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (_, idx) {
+                        final m = filtered[idx];
+                        final q = qtyMap[m['id']] ?? 0;
+                        return Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: q > 0 ? FoodBeerColors.terracotta : FoodBeerColors.border,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      (m['name'] ?? '').toString(),
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: FoodBeerColors.espresso,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${formatVnd(m['price'] as num)} • ${m['station'] == 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}',
+                                      style: const TextStyle(
+                                        color: FoodBeerColors.terracotta,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (q > 0)
+                                    IconButton(
+                                      icon: const Icon(Icons.remove_circle_outline,
+                                          color: FoodBeerColors.muted),
+                                      onPressed: () => setSheetState(() {
+                                        if (q <= 1) {
+                                          qtyMap.remove(m['id']);
+                                        } else {
+                                          qtyMap[m['id']] = q - 1;
+                                        }
+                                      }),
+                                    ),
+                                  if (q > 0)
+                                    Text(
+                                      '$q',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                        color: FoodBeerColors.espresso,
+                                      ),
+                                    ),
+                                  IconButton(
+                                    icon: const Icon(Icons.add_circle,
+                                        color: FoodBeerColors.terracotta, size: 28),
+                                    onPressed: () => setSheetState(() => qtyMap[m['id']] = q + 1),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ] else ...[
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      children: selectedEntries.map((entry) {
+                        final m = widget.menu.firstWhere((x) => x['id'] == entry.key);
+                        final lineTotal = ((m['price'] ?? 0) as num) * entry.value;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: FoodBeerColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${entry.value}x ${m['name']}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5,
+                                        color: FoodBeerColors.espresso,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Đơn giá: ${formatVnd(m['price'] as num)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: FoodBeerColors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                formatVnd(lineTotal),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  color: FoodBeerColors.terracotta,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ],
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: FoodBeerColors.border)),
+                  ),
+                  child: Row(
+                    children: [
+                      if (reviewStep) ...[
+                        OutlinedButton(
+                          onPressed: () => setSheetState(() => reviewStep = false),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text('Chọn thêm'),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: totalQty == 0
+                              ? null
+                              : () async {
+                                  if (!reviewStep) {
+                                    setSheetState(() => reviewStep = true);
+                                    return;
+                                  }
+                                  final items = selectedEntries
+                                      .map((e) => {'menuItemId': e.key, 'qty': e.value})
+                                      .toList();
+                                  await widget.api.post('/orders/staff', {
+                                    'tableId': _table['id'],
+                                    'items': items,
+                                  });
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  _snack('Đã bắn $totalQty món thẳng xuống Bếp/Bar!');
+                                  _reloadTable();
+                                },
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                reviewStep ? FoodBeerColors.terracotta : FoodBeerColors.espresso,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: Text(
+                            reviewStep
+                                ? 'Xác nhận gửi bếp • ${formatVnd(totalAmount)}'
+                                : 'Xem giỏ ($totalQty món) • ${formatVnd(totalAmount)}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _printPreBill() async {
+    final order = _table['activeOrder'];
+    if (order == null) return;
+    try {
+      await widget.api.post('/orders/${order['id']}/pre-bill');
+      _snack('Đã xuất tạm tính 80mm sang KDS/Virtual Printer & khóa tự hủy NV!');
+      _reloadTable();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _payCash() async {
+    final order = _table['activeOrder'];
+    if (order == null) return;
+    try {
+      await widget.api.post('/payments/pay', {
+        'orderId': order['id'],
+        'method': 'CASH',
+        'amount': order['total'],
+      });
+      _snack('Đã thu tiền mặt & đóng bàn!');
+      widget.onChanged();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _voidItem(String itemId) async {
+    try {
+      final res = await widget.api.post('/orders/items/$itemId/adjust', {
+        'action': 'VOID',
+        'reasonCode': 'KHACH_BAM_NHAM',
+        'note': 'Yêu cầu từ App Mobile',
+      });
+      _snack(res['message'] ?? 'Đã xử lý!');
+      _reloadTable();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = (_table['status'] ?? 'EMPTY').toString();
+    final order = _table['activeOrder'] as Map<String, dynamic>?;
+    final batches = (order?['batches'] as List? ?? []);
+    final isEmpty = status == 'EMPTY';
+    final isDisabled = status == 'DISABLED';
+    final total = (order?['total'] ?? 0) as num;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              (_table['name'] ?? '').toString(),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              '${_table['zone']} • ${_table['capacity']} chỗ',
+              style: const TextStyle(fontSize: 12, color: FoodBeerColors.muted),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(onPressed: _reloadTable, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _reloadTable,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            // Thẻ tổng quan hóa đơn / trạng thái bàn
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: FoodBeerColors.border),
+              ),
+              child: isDisabled
+                  ? Column(
+                      children: [
+                        const Icon(Icons.block_rounded, size: 32, color: FoodBeerColors.subtle),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Bàn đang bị vô hiệu hóa',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: FoodBeerColors.espresso,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Khách không thể quét QR hoặc đặt món tại bàn này cho đến khi kích hoạt lại.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 13, color: FoodBeerColors.muted),
+                        ),
+                        if (widget.canManageTables) ...[
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                              onPressed: _toggleDisable,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: FoodBeerColors.emerald,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(vertical: 13),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              child: const Text('Kích hoạt lại bàn',
+                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : isEmpty
+                      ? Column(
+                          children: [
+                            const Text(
+                              'Bàn đang trống — Mã QR chỉ cho xem thực đơn (0 PIN).',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 13.5, color: FoodBeerColors.muted),
+                            ),
+                            const SizedBox(height: 14),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _openTable,
+                                icon: const Icon(Icons.qr_code_2_rounded),
+                                label: const Text('Mở phiên bàn & Kích hoạt QR'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: FoodBeerColors.espresso,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(vertical: 14),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Mã hóa đơn',
+                                      style: TextStyle(fontSize: 12, color: FoodBeerColors.muted),
+                                    ),
+                                    Text(
+                                      (order?['orderCode'] ?? 'Đang phục vụ').toString(),
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w800,
+                                        color: FoodBeerColors.espresso,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    const Text(
+                                      'Tạm tính',
+                                      style: TextStyle(fontSize: 12, color: FoodBeerColors.muted),
+                                    ),
+                                    Text(
+                                      formatVnd(total),
+                                      style: const TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                        fontFeatures: [FontFeature.tabularFigures()],
+                                        color: FoodBeerColors.terracotta,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: _openStaffOrderSheet,
+                                    icon: const Icon(Icons.add_shopping_cart, size: 18),
+                                    label: const Text('Order hộ'),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: FoodBeerColors.terracotta,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(vertical: 12),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: order != null ? _printPreBill : null,
+                                    icon: const Icon(Icons.receipt_long, size: 18),
+                                    label: const Text('Tạm tính 80mm'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: FoodBeerColors.espresso,
+                                      side: const BorderSide(color: FoodBeerColors.border),
+                                      padding: const EdgeInsets.symmetric(vertical: 12),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            if (total > 0)
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: _payCash,
+                                  icon: const Icon(Icons.payments_outlined, size: 18),
+                                  label: Text('Thu tiền mặt (${formatVnd(total)})'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: FoodBeerColors.emerald,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(vertical: 13),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                ),
+                              )
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton(
+                                  onPressed: _closeEmptyTable,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: FoodBeerColors.muted,
+                                    side: const BorderSide(color: FoodBeerColors.border),
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  child: const Text('Đóng bàn trống'),
+                                ),
+                              ),
+                          ],
+                        ),
+            ),
+
+            // Danh sách món đã gọi
+            if (!isEmpty && !isDisabled) ...[
+              const SizedBox(height: 18),
+              const Text(
+                'DANH SÁCH MÓN TẠI BÀN',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.7,
+                  color: FoodBeerColors.muted,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (batches.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: FoodBeerColors.border),
+                  ),
+                  child: const Text(
+                    'Chưa có món nào được đặt. Bấm "Order hộ" hoặc chờ khách đặt từ Web QR.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: FoodBeerColors.muted, fontSize: 13.5),
+                  ),
+                )
+              else
+                ...batches.map((b) {
+                  final items = (b['items'] as List? ?? []);
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: FoodBeerColors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Đợt #${b['batchNo']} • ${b['source'] == 'STAFF_APP' ? 'NV Order hộ' : 'Khách quét QR'}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: FoodBeerColors.muted,
+                          ),
+                        ),
+                        const Divider(color: FoodBeerColors.borderSoft),
+                        ...items.map((it) {
+                          final itemStatus = (it['status'] ?? '').toString();
+                          final isVoided = itemStatus == 'VOIDED';
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${it['qty']}x ${it['itemNameSnapshot']}',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: isVoided
+                                              ? FoodBeerColors.subtle
+                                              : FoodBeerColors.espresso,
+                                          decoration:
+                                              isVoided ? TextDecoration.lineThrough : null,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '$itemStatus • ${formatVnd(it['unitPriceSnapshot'] as num)}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: itemStatus == 'AWAIT_STAFF_CONFIRM'
+                                              ? FoodBeerColors.terracotta
+                                              : FoodBeerColors.muted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (itemStatus == 'AWAIT_STAFF_CONFIRM')
+                                  FilledButton(
+                                    onPressed: () async {
+                                      await widget.api.post('/orders/items/${it['id']}/confirm');
+                                      _snack('Đã duyệt món thả bếp!');
+                                      _reloadTable();
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: FoodBeerColors.terracotta,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                                    ),
+                                    child: const Text('Duyệt'),
+                                  )
+                                else if (!isVoided && itemStatus != 'PENDING_UNDO')
+                                  TextButton(
+                                    onPressed: () => _voidItem(it['id']),
+                                    child: const Text(
+                                      'Hủy',
+                                      style: TextStyle(
+                                        color: FoodBeerColors.rose,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  );
+                }),
+            ],
+
+            // Quản lý cấu hình bàn cho Manager / Admin (đồng bộ Web)
+            if (widget.canManageTables) ...[
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: FoodBeerColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'QUẢN LÝ CẤU HÌNH BÀN',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        color: FoodBeerColors.subtle,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _editTable,
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('Sửa bàn'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FoodBeerColors.espresso,
+                              side: const BorderSide(color: FoodBeerColors.border),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: (isEmpty || isDisabled) ? _toggleDisable : null,
+                            icon: Icon(
+                              isDisabled ? Icons.check_circle_outline : Icons.block_outlined,
+                              size: 16,
+                            ),
+                            label: Text(isDisabled ? 'Mở lại bàn' : 'Vô hiệu hóa'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isDisabled
+                                  ? FoodBeerColors.emerald
+                                  : FoodBeerColors.amber,
+                              side: const BorderSide(color: FoodBeerColors.border),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _regenerateQr,
+                            icon: const Icon(Icons.qr_code_rounded, size: 16),
+                            label: const Text('Đổi mã QR'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FoodBeerColors.espresso,
+                              side: const BorderSide(color: FoodBeerColors.border),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: (isEmpty || isDisabled) ? _deleteTable : null,
+                            icon: const Icon(Icons.delete_outline, size: 16),
+                            label: const Text('Xóa bàn'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FoodBeerColors.rose,
+                              side: const BorderSide(color: Color(0xFFFECDD3)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

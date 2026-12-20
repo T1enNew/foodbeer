@@ -1,0 +1,16 @@
+{
+  "name": "foodbeer-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hệ thống Đặt món Hybrid & Quản lý Vận hành Quán ăn (SRS-FNB-2026-v1.0)",
+  "scripts": {
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "be:dev": "npm --prefix backend run start:dev",
+    "be:build": "npm --prefix backend run build",
+    "db:push": "npm --prefix backend run prisma:push",
+    "db:seed": "npm --prefix backend run prisma:seed",
+    "fe:web:dev": "npm --prefix frontend-web run dev",
+    "fe:web:build": "npm --prefix frontend-web run build"
+  }
+}
