@@ -8,6 +8,7 @@ import {
   Clock,
   Minus,
   Moon,
+  Pencil,
   Plus,
   Receipt,
   Send,
@@ -825,44 +826,66 @@ export default function CustomerQrPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className={`flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[2rem] border shadow-2xl sm:rounded-[2rem] ${
+            className={`flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-[1.75rem] border shadow-2xl sm:rounded-[1.75rem] ${
               darkPubMode
                 ? 'border-[#3A2D26] bg-[#1C1512] text-[#FAF7F2]'
                 : 'border-[#E8DDD0] bg-[#FAF7F2] text-[#231914]'
             }`}
           >
+            {/* Thanh kéo gọn cho mobile */}
+            <div className="flex justify-center pt-2.5 sm:hidden">
+              <div
+                className={`h-1 w-10 rounded-full ${
+                  darkPubMode ? 'bg-[#3A2D26]' : 'bg-[#D9CCBE]'
+                }`}
+              />
+            </div>
+
             {/* Header ngăn kéo giỏ hàng */}
             <div
-              className={`flex items-center justify-between border-b px-5 py-4 ${
-                darkPubMode ? 'border-[#332721]' : 'border-[#E8DDD0]'
+              className={`flex items-center justify-between gap-3 border-b px-4 pb-3.5 pt-3 sm:px-5 sm:py-4 ${
+                darkPubMode ? 'border-[#332721]' : 'border-[#EAE0D5]'
               }`}
             >
-              <div>
-                <h2 className="font-display text-lg font-bold">
-                  Giỏ món đã chọn ({cartQty} món)
-                </h2>
-                <p className={`text-xs ${mutedText}`}>
-                  {ctx.table.name} • Kiểm tra kỹ món &amp; ghi chú trước khi gửi bếp
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h2 className="font-display text-[17px] font-extrabold tracking-tight">
+                    Giỏ món đã chọn
+                  </h2>
+                  <span className="shrink-0 rounded-full bg-[#DC531F]/10 px-2 py-0.5 text-[11px] font-extrabold text-[#DC531F]">
+                    {cartQty} món
+                  </span>
+                </div>
+                <p className={`mt-0.5 truncate text-[11.5px] ${mutedText}`}>
+                  {ctx.table.name} • Kiểm tra món &amp; ghi chú trước khi gửi
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+
+              <div className="flex shrink-0 items-center gap-1.5">
                 {cartList.length > 0 && (
                   <button
+                    type="button"
                     onClick={() => {
                       setCart({});
                       setCartOpen(false);
                     }}
-                    className="rounded-full px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                    className={`whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold transition ${
+                      darkPubMode
+                        ? 'text-rose-400 hover:bg-rose-500/10'
+                        : 'text-rose-600 hover:bg-rose-50'
+                    }`}
                   >
                     Xóa hết
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setCartOpen(false)}
-                  className={`flex h-9 w-9 items-center justify-center rounded-full border ${
+                  aria-label="Đóng giỏ hàng"
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
                     darkPubMode
-                      ? 'border-[#3A2D26] bg-[#261D18] text-white'
-                      : 'border-[#E8DDD0] bg-white text-[#231914]'
+                      ? 'border-[#3A2D26] bg-[#261D18] text-white hover:bg-[#332721]'
+                      : 'border-[#E8DDD0] bg-white text-[#231914] hover:bg-[#F3ECE1]'
                   }`}
                 >
                   <X className="h-4 w-4" />
@@ -871,56 +894,86 @@ export default function CustomerQrPage() {
             </div>
 
             {/* Danh sách món trong giỏ kèm ảnh thu nhỏ, chỉnh SL & ghi chú */}
-            <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5 sm:px-5">
               {cartList.length === 0 ? (
                 <div className={`py-12 text-center text-sm ${mutedText}`}>
                   Giỏ hàng đang trống. Hãy chọn thêm món từ thực đơn nhé!
                 </div>
               ) : (
                 cartList.map(({ item, qty, note }) => (
-                  <div key={item.id} className={`rounded-2xl border p-3.5 ${cardCls}`}>
-                    <div className="flex gap-3">
+                  <div key={item.id} className={`rounded-2xl border p-3 ${cardCls}`}>
+                    <div className="flex items-start gap-3">
                       <img
                         src={item.imageUrl || 'https://placehold.co/120x120/F3ECE1/231914?text=Food'}
                         alt={item.name}
-                        className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                        className={`h-16 w-16 shrink-0 rounded-xl border object-cover ${
+                          darkPubMode ? 'border-[#3A2D26]' : 'border-[#EFE6DA]'
+                        }`}
                       />
-                      <div className="min-w-0 flex-1">
+                      <div className="flex min-h-[64px] min-w-0 flex-1 flex-col justify-between">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#DC531F]">
+                            <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#DC531F]">
                               {item.station === 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}
                             </span>
-                            <h3 className="truncate font-display text-sm font-bold">{item.name}</h3>
+                            <h3 className="line-clamp-2 font-display text-[13.5px] font-bold leading-snug">
+                              {item.name}
+                            </h3>
                           </div>
                           <button
+                            type="button"
                             onClick={() => removeCartItem(item.id)}
                             title="Xóa món này"
-                            className="rounded-lg p-1 text-[#8A796E] hover:bg-rose-50 hover:text-rose-600"
+                            aria-label={`Xóa ${item.name}`}
+                            className={`-mr-1 -mt-0.5 shrink-0 rounded-lg p-1.5 transition ${
+                              darkPubMode
+                                ? 'text-[#8A796E] hover:bg-rose-500/15 hover:text-rose-400'
+                                : 'text-[#9A8B80] hover:bg-rose-50 hover:text-rose-600'
+                            }`}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
 
-                        <div className="mt-2 flex items-center justify-between">
-                          <span className="text-sm font-extrabold text-[#DC531F]">
-                            {formatVnd(item.price * qty)}
-                            <span className={`ml-1 text-[11px] font-normal ${mutedText}`}>
-                              ({formatVnd(item.price)}/{item.unit})
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <span className="font-display text-[14px] font-extrabold tabular-nums text-[#DC531F]">
+                              {formatVnd(item.price * qty)}
                             </span>
-                          </span>
+                            {qty > 1 && (
+                              <span className={`ml-1.5 text-[11px] tabular-nums ${mutedText}`}>
+                                {qty} × {formatVnd(item.price)}
+                              </span>
+                            )}
+                          </div>
 
-                          <div className="flex items-center gap-1.5">
+                          <div
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full border p-0.5 ${
+                              darkPubMode
+                                ? 'border-[#3A2D26] bg-[#1C1512]'
+                                : 'border-[#E8DDD0] bg-[#FAF7F2]'
+                            }`}
+                          >
                             <button
+                              type="button"
                               onClick={() => updateCart(item, -1)}
-                              className="flex h-7 w-7 items-center justify-center rounded-full border border-[#DFD4C5] bg-[#FAF7F2] text-[#231914]"
+                              aria-label="Giảm số lượng"
+                              className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 ${
+                                darkPubMode
+                                  ? 'bg-[#261D18] text-white hover:bg-[#332721]'
+                                  : 'bg-white text-[#231914] shadow-sm hover:bg-[#F3ECE1]'
+                              }`}
                             >
                               <Minus className="h-3 w-3" />
                             </button>
-                            <span className="w-5 text-center text-xs font-bold">{qty}</span>
+                            <span className="min-w-[22px] text-center text-xs font-extrabold tabular-nums">
+                              {qty}
+                            </span>
                             <button
+                              type="button"
                               onClick={() => updateCart(item, 1)}
-                              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DC531F] text-white"
+                              aria-label="Tăng số lượng"
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DC531F] text-white transition active:scale-95 hover:bg-[#B94114]"
                             >
                               <Plus className="h-3 w-3" />
                             </button>
@@ -929,17 +982,24 @@ export default function CustomerQrPage() {
                       </div>
                     </div>
 
-                    {/* Ô ghi chú riêng cho từng món */}
-                    <input
-                      value={note}
-                      onChange={(e) => updateCartNote(item.id, e.target.value)}
-                      placeholder="Ghi chú cho bếp/bar (VD: ít cay, không hành, thêm đá)..."
-                      className={`mt-2.5 w-full rounded-xl border px-3 py-2 text-xs outline-none focus:border-[#DC531F] ${
-                        darkPubMode
-                          ? 'border-[#3A2D26] bg-[#1C1512] text-white placeholder:text-[#8A796E]'
-                          : 'border-[#EFE6DA] bg-[#FAF7F2] text-[#231914] placeholder:text-[#9A8B80]'
-                      }`}
-                    />
+                    {/* Ô ghi chú gọn cho từng món */}
+                    <div className="relative mt-2.5">
+                      <Pencil
+                        className={`pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 ${
+                          darkPubMode ? 'text-[#8A796E]' : 'text-[#9A8B80]'
+                        }`}
+                      />
+                      <input
+                        value={note}
+                        onChange={(e) => updateCartNote(item.id, e.target.value)}
+                        placeholder="Ghi chú món (ít cay, thêm đá...)"
+                        className={`w-full rounded-xl border py-1.5 pl-7 pr-3 text-[11.5px] outline-none transition focus:border-[#DC531F] ${
+                          darkPubMode
+                            ? 'border-[#332721] bg-[#1C1512] text-white placeholder:text-[#7E6E63]'
+                            : 'border-[#EFE6DA] bg-[#FAF7F2] text-[#231914] placeholder:text-[#9A8B80]'
+                        }`}
+                      />
+                    </div>
                   </div>
                 ))
               )}
@@ -948,45 +1008,52 @@ export default function CustomerQrPage() {
             {/* Footer Tổng kết & Nút Xác nhận đặt món */}
             {cartList.length > 0 && (
               <div
-                className={`border-t px-5 py-4 ${
-                  darkPubMode ? 'border-[#332721] bg-[#261D18]' : 'border-[#E8DDD0] bg-white'
+                className={`pb-safe border-t px-4 pt-3.5 sm:px-5 sm:pb-4 ${
+                  darkPubMode ? 'border-[#332721] bg-[#261D18]' : 'border-[#EAE0D5] bg-white'
                 }`}
               >
-                <div className="mb-3 flex items-center justify-between text-sm">
-                  <span className={mutedText}>Tạm tính lượt gọi này ({cartQty} món)</span>
-                  <span className="font-display text-xl font-extrabold text-[#DC531F]">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className={`text-[13px] font-medium ${mutedText}`}>
+                    Tạm tính ({cartQty} món)
+                  </span>
+                  <span className="font-display text-xl font-extrabold tabular-nums text-[#DC531F]">
                     {formatVnd(cartTotal)}
                   </span>
                 </div>
 
-                <div className="mb-3 flex items-center gap-1.5 text-[11px] text-[#8A796E]">
+                <div
+                  className={`mt-2.5 flex items-center gap-2 rounded-xl px-3 py-2 text-[11px] leading-snug ${
+                    darkPubMode
+                      ? 'bg-[#1C1512] text-[#B9A79B]'
+                      : 'bg-[#FAF7F2] text-[#746358]'
+                  }`}
+                >
                   <Clock className="h-3.5 w-3.5 shrink-0 text-[#DC531F]" />
                   <span>
-                    Sau khi bấm xác nhận, bạn vẫn có <b>{ctx.branch.undoSeconds} giây</b> để Hủy
-                    nếu đổi ý trước khi chuyển xuống bếp.
+                    Có <b>{ctx.branch.undoSeconds} giây</b> để Hủy nếu đổi ý sau khi bấm đặt món.
                   </span>
                 </div>
 
-                <div className="flex gap-2.5">
+                <div className="mt-3 flex items-center gap-2.5">
                   <button
+                    type="button"
                     onClick={() => setCartOpen(false)}
-                    className={`rounded-2xl border px-4 py-3.5 text-xs font-bold ${
+                    className={`h-12 shrink-0 whitespace-nowrap rounded-xl border px-4 text-[13px] font-bold transition active:scale-[0.99] ${
                       darkPubMode
-                        ? 'border-[#3A2D26] bg-[#1C1512] text-white'
-                        : 'border-[#DFD4C5] bg-[#FAF7F2] text-[#231914]'
+                        ? 'border-[#3A2D26] bg-[#1C1512] text-white hover:bg-[#332721]'
+                        : 'border-[#DFD4C5] bg-[#FAF7F2] text-[#231914] hover:bg-[#F3ECE1]'
                     }`}
                   >
                     Chọn thêm
                   </button>
                   <button
+                    type="button"
                     onClick={placeOrder}
                     disabled={submitting}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[#DC531F] px-5 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-[#DC531F]/25 transition hover:bg-[#B94114] disabled:opacity-60"
+                    className="flex h-12 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#DC531F] px-4 text-[14px] font-extrabold text-white shadow-md shadow-[#DC531F]/25 transition active:scale-[0.99] hover:bg-[#B94114] disabled:opacity-60"
                   >
-                    <Send className="h-4 w-4" />
-                    {submitting
-                      ? 'Đang gửi đơn...'
-                      : `Xác nhận đặt món • ${formatVnd(cartTotal)}`}
+                    <Send className="h-4 w-4 shrink-0" />
+                    <span>{submitting ? 'Đang gửi bếp...' : 'Xác nhận đặt món'}</span>
                   </button>
                 </div>
               </div>
