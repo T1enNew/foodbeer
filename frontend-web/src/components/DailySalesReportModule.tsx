@@ -4,7 +4,9 @@ import {
   Banknote,
   Calendar,
   ChevronDown,
+  Clock,
   Download,
+  FileText,
   Flame,
   QrCode,
   Receipt,
@@ -53,6 +55,49 @@ interface TransactionRow {
   }>;
 }
 
+interface InvoiceRow {
+  id: string;
+  orderNumber: string;
+  status: 'OPEN' | 'WAITING_PAYMENT' | 'PAID' | 'CANCELLED' | string;
+  tableName: string;
+  zone: string;
+  guestCount: number;
+  openedAt: string;
+  closedAt: string | null;
+  createdAt: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  paidAmount: number;
+  remainingDue: number;
+  totalItemCount: number;
+  payments: Array<{
+    id: string;
+    method: string;
+    amount: number;
+    paidAt: string;
+    isDeposit: boolean;
+    providerRef: string | null;
+  }>;
+  batches: Array<{
+    id: string;
+    batchNo: number;
+    source: string;
+    createdAt: string;
+    items: Array<{
+      id: string;
+      name: string;
+      station: string;
+      qty: number;
+      unitPrice: number;
+      discountAmount: number;
+      amount: number;
+      status: string;
+      note: string | null;
+    }>;
+  }>;
+}
+
 interface DailyReportResponse {
   range: 'today' | '7d' | '30d' | 'all';
   dateLabel: string;
@@ -74,6 +119,7 @@ interface DailyReportResponse {
   orderedItems: OrderedItemRow[];
   hourlyRevenue: Array<{ hour: string; revenue: number; count: number }>;
   transactions: TransactionRow[];
+  invoices?: InvoiceRow[];
 }
 
 interface Props {
@@ -94,11 +140,13 @@ export default function DailySalesReportModule({
   const [data, setData] = useState<DailyReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const [sectionTab, setSectionTab] = useState<'items' | 'transactions'>('items');
+  const [sectionTab, setSectionTab] = useState<'invoices' | 'items' | 'transactions'>('invoices');
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<'ALL' | 'PAID' | 'ACTIVE'>('ALL');
   const [stationFilter, setStationFilter] = useState<'ALL' | 'KITCHEN' | 'BAR'>('ALL');
   const [methodFilter, setMethodFilter] = useState<'ALL' | 'CASH' | 'VIETQR' | 'DEPOSIT'>('ALL');
   const [search, setSearch] = useState('');
   const [expandedTxIds, setExpandedTxIds] = useState<Record<string, boolean>>({});
+  const [expandedInvIds, setExpandedInvIds] = useState<Record<string, boolean>>({});
 
   const loadReport = useCallback(async () => {
     setLoading(true);
@@ -135,6 +183,33 @@ export default function DailySalesReportModule({
       return true;
     });
   }, [data, stationFilter, search]);
+
+  const filteredInvoices = useMemo(() => {
+    const list = data?.invoices || [];
+    return list.filter((inv) => {
+      if (invoiceStatusFilter === 'PAID' && inv.status !== 'PAID') return false;
+      if (
+        invoiceStatusFilter === 'ACTIVE' &&
+        inv.status !== 'OPEN' &&
+        inv.status !== 'WAITING_PAYMENT'
+      ) {
+        return false;
+      }
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        const hitDish = inv.batches.some((b) =>
+          b.items.some((it) => it.name.toLowerCase().includes(q)),
+        );
+        const hit =
+          inv.orderNumber.toLowerCase().includes(q) ||
+          inv.tableName.toLowerCase().includes(q) ||
+          inv.zone.toLowerCase().includes(q) ||
+          hitDish;
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [data, invoiceStatusFilter, search]);
 
   const filteredTransactions = useMemo(() => {
     const list = data?.transactions || [];
@@ -190,6 +265,33 @@ export default function DailySalesReportModule({
       'Mã tham chiếu': tx.providerRef || '',
     }));
 
+    const invoiceSheetRows = (data.invoices || []).map((inv, idx) => ({
+      STT: idx + 1,
+      'Mã hóa đơn': inv.orderNumber,
+      'Bàn': inv.tableName,
+      'Khu vực': inv.zone,
+      'Giờ mở': new Date(inv.openedAt).toLocaleString('vi-VN'),
+      'Giờ đóng': inv.closedAt ? new Date(inv.closedAt).toLocaleString('vi-VN') : 'Đang mở',
+      'Trạng thái':
+        inv.status === 'PAID'
+          ? 'Đã thanh toán'
+          : inv.status === 'WAITING_PAYMENT'
+          ? 'Chờ thu tiền'
+          : 'Đang phục vụ',
+      'Số món': inv.totalItemCount,
+      'Tạm tính': inv.subtotal,
+      'Giảm giá': inv.discount,
+      'Tổng cộng': inv.total,
+      'Đã thu': inv.paidAmount,
+    }));
+
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        invoiceSheetRows.length > 0 ? invoiceSheetRows : [{ 'Thông báo': 'Chưa có hóa đơn' }],
+      ),
+      'Lich_Su_Hoa_Don',
+    );
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.json_to_sheet(
@@ -394,12 +496,27 @@ export default function DailySalesReportModule({
             <button
               type="button"
               onClick={() => {
+                setSectionTab('invoices');
+                setSearch('');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
+                sectionTab === 'invoices'
+                  ? 'bg-[#231914] text-white shadow-sm'
+                  : 'text-[#5E4E45] hover:text-[#231914]'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Lịch sử hóa đơn ({data?.invoices?.length || 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 setSectionTab('items');
                 setSearch('');
               }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
                 sectionTab === 'items'
-                  ? 'bg-[#231914] text-white shadow-xs'
+                  ? 'bg-[#231914] text-white shadow-sm'
                   : 'text-[#5E4E45] hover:text-[#231914]'
               }`}
             >
@@ -414,17 +531,40 @@ export default function DailySalesReportModule({
               }}
               className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold transition ${
                 sectionTab === 'transactions'
-                  ? 'bg-[#231914] text-white shadow-xs'
+                  ? 'bg-[#231914] text-white shadow-sm'
                   : 'text-[#5E4E45] hover:text-[#231914]'
               }`}
             >
               <Receipt className="h-3.5 w-3.5" />
-              Lịch sử giao dịch ({data?.transactions.length || 0})
+              Giao dịch thu tiền ({data?.transactions.length || 0})
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {sectionTab === 'items' ? (
+            {sectionTab === 'invoices' ? (
+              <div className="flex gap-1">
+                {(
+                  [
+                    ['ALL', 'Tất cả'],
+                    ['PAID', 'Đã thanh toán'],
+                    ['ACTIVE', 'Đang phục vụ'],
+                  ] as const
+                ).map(([st, lb]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setInvoiceStatusFilter(st)}
+                    className={`rounded-full px-3 py-1 text-[11.5px] font-bold transition ${
+                      invoiceStatusFilter === st
+                        ? 'bg-[#DC531F] text-white'
+                        : 'bg-[#FAF7F2] text-[#5E4E45] hover:bg-[#EFE6DA]'
+                    }`}
+                  >
+                    {lb}
+                  </button>
+                ))}
+              </div>
+            ) : sectionTab === 'items' ? (
               <div className="flex gap-1">
                 {(
                   [
@@ -479,7 +619,11 @@ export default function DailySalesReportModule({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={
-                  sectionTab === 'items' ? 'Tìm tên món...' : 'Tìm mã đơn, bàn...'
+                  sectionTab === 'items'
+                    ? 'Tìm tên món...'
+                    : sectionTab === 'invoices'
+                    ? 'Tìm mã hóa đơn, bàn, món...'
+                    : 'Tìm mã đơn, bàn...'
                 }
                 className="w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] py-1.5 pl-8 pr-3 text-xs outline-none focus:border-[#DC531F] focus:bg-white"
               />
@@ -487,8 +631,214 @@ export default function DailySalesReportModule({
           </div>
         </div>
 
-        {/* BẢNG 1: THỐNG KÊ MÓN ĂN KHÁCH ĐÃ GỌI */}
-        {sectionTab === 'items' ? (
+        {/* BẢNG 0: LỊCH SỬ HÓA ĐƠN ĐÃ ĂN */}
+        {sectionTab === 'invoices' ? (
+          filteredInvoices.length === 0 ? (
+            <div className="py-14 text-center text-sm text-[#746358]">
+              Chưa có hóa đơn nào trong {data?.dateLabel || 'khoảng này'}.
+            </div>
+          ) : (
+            <div className="divide-y divide-[#F0E6DA]">
+              {filteredInvoices.map((inv) => {
+                const expanded = Boolean(expandedInvIds[inv.id]);
+                const isPaid = inv.status === 'PAID';
+                const isWaiting = inv.status === 'WAITING_PAYMENT';
+                return (
+                  <div key={inv.id}>
+                    <div
+                      onClick={() =>
+                        setExpandedInvIds((prev) => ({ ...prev, [inv.id]: !prev[inv.id] }))
+                      }
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) =>
+                        e.key === 'Enter' &&
+                        setExpandedInvIds((prev) => ({ ...prev, [inv.id]: !prev[inv.id] }))
+                      }
+                      className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4 transition hover:bg-[#FAF7F2]/70"
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <span className="font-mono text-xs font-extrabold text-[#231914]">
+                          {inv.orderNumber}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${
+                            isPaid
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isWaiting
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}
+                        >
+                          {isPaid
+                            ? 'Đã thanh toán'
+                            : isWaiting
+                            ? 'Chờ thu tiền'
+                            : 'Đang phục vụ'}
+                        </span>
+                        <span className="text-xs font-extrabold text-[#231914]">
+                          {inv.tableName}
+                          {inv.zone ? (
+                            <span className="font-medium text-[#746358]"> • {inv.zone}</span>
+                          ) : null}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-xs text-[#746358]">
+                          <Clock className="h-3 w-3" />
+                          {new Date(inv.openedAt).toLocaleString('vi-VN', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            day: '2-digit',
+                            month: '2-digit',
+                          })}
+                          {inv.closedAt
+                            ? ` → ${new Date(inv.closedAt).toLocaleTimeString('vi-VN', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}`
+                            : ''}
+                        </span>
+                        <span className="rounded-full bg-[#FAF7F2] px-2 py-0.5 text-[10.5px] font-bold text-[#5E4E45] ring-1 ring-[#E8DDD0]">
+                          {inv.batches.length} đợt • {inv.totalItemCount} phần
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <div
+                            className={`text-sm font-extrabold tabular-nums ${
+                              isPaid ? 'text-emerald-700' : 'text-[#DC531F]'
+                            }`}
+                          >
+                            {formatVnd(inv.total)}
+                          </div>
+                          {inv.discount > 0 ? (
+                            <div className="text-[10.5px] text-rose-600">
+                              Đã giảm -{formatVnd(inv.discount)}
+                            </div>
+                          ) : inv.payments.length > 0 ? (
+                            <div className="text-[10.5px] text-[#8A796E]">
+                              {inv.payments
+                                .map((p) => (p.method === 'CASH' ? 'Tiền mặt' : p.method))
+                                .join(' + ')}
+                            </div>
+                          ) : (
+                            <div className="text-[10.5px] text-[#8A796E]">Chưa thu</div>
+                          )}
+                        </div>
+                        <ChevronDown
+                          className={`h-4 w-4 text-[#746358] transition-transform ${
+                            expanded ? 'rotate-180 text-[#DC531F]' : ''
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {expanded && (
+                      <div className="border-t border-[#F3ECE1] bg-[#FAF7F2]/60 px-5 py-4">
+                        <div className="space-y-3">
+                          {inv.batches.length === 0 ? (
+                            <div className="text-xs text-[#8A796E]">
+                              Hóa đơn này chưa có món ăn nào.
+                            </div>
+                          ) : (
+                            inv.batches.map((b) => (
+                              <div
+                                key={b.id}
+                                className="overflow-hidden rounded-2xl border border-[#E8DDD0] bg-white"
+                              >
+                                <div className="flex items-center justify-between border-b border-[#F3ECE1] bg-[#FAF7F2]/70 px-3.5 py-2 text-[11px]">
+                                  <span className="font-extrabold text-[#231914]">
+                                    Đợt #{b.batchNo} •{' '}
+                                    <span className="font-semibold text-[#746358]">
+                                      {b.source === 'CUSTOMER_QR' ? 'Khách quét QR' : 'Nhân viên gọi'}
+                                    </span>
+                                  </span>
+                                  <span className="font-mono text-[#8A796E]">
+                                    {new Date(b.createdAt).toLocaleTimeString('vi-VN', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                </div>
+                                <div className="divide-y divide-[#F5EFE6] px-3.5 text-xs">
+                                  {b.items.map((it) => {
+                                    const isVoid = it.status === 'VOIDED';
+                                    return (
+                                      <div
+                                        key={it.id}
+                                        className={`flex items-center justify-between gap-2 py-2 ${
+                                          isVoid ? 'text-[#9A897D] line-through' : ''
+                                        }`}
+                                      >
+                                        <div className="min-w-0">
+                                          <span className="font-bold text-[#231914]">
+                                            {it.qty}x {it.name}
+                                          </span>
+                                          {it.note && (
+                                            <span className="ml-2 text-[11px] text-amber-700">
+                                              ({it.note})
+                                            </span>
+                                          )}
+                                          {isVoid && (
+                                            <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 no-underline">
+                                              Đã hủy
+                                            </span>
+                                          )}
+                                        </div>
+                                        <span className="shrink-0 font-bold tabular-nums text-[#5E4E45]">
+                                          {isVoid ? '0đ' : formatVnd(it.amount)}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))
+                          )}
+
+                          {/* Tổng kết tiền & thanh toán của hóa đơn */}
+                          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8DDD0] bg-white px-4 py-3 text-xs">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-[#746358]">Thanh toán:</span>
+                              {inv.payments.length === 0 ? (
+                                <span className="text-[#8A796E]">Chưa ghi nhận thanh toán</span>
+                              ) : (
+                                inv.payments.map((p) => (
+                                  <span
+                                    key={p.id}
+                                    className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 font-bold text-emerald-800 ring-1 ring-emerald-200"
+                                  >
+                                    {p.isDeposit ? 'Cọc ' : ''}
+                                    {p.method === 'CASH' ? 'Tiền mặt' : p.method}:{' '}
+                                    {formatVnd(p.amount)}
+                                  </span>
+                                ))
+                              )}
+                            </div>
+                            <div className="flex items-center gap-4 tabular-nums">
+                              <span className="text-[#746358]">
+                                Tạm tính: <b className="text-[#231914]">{formatVnd(inv.subtotal)}</b>
+                              </span>
+                              {inv.discount > 0 && (
+                                <span className="text-rose-600">
+                                  Giảm: <b>-{formatVnd(inv.discount)}</b>
+                                </span>
+                              )}
+                              <span className="text-sm font-extrabold text-[#DC531F]">
+                                Tổng: {formatVnd(inv.total)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : /* BẢNG 1: THỐNG KÊ MÓN ĂN KHÁCH ĐÃ GỌI */
+        sectionTab === 'items' ? (
           filteredItems.length === 0 ? (
             <div className="py-14 text-center text-sm text-[#746358]">
               Chưa có món ăn nào được khách gọi trong {data?.dateLabel || 'khoảng này'}.

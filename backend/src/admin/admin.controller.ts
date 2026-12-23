@@ -254,9 +254,19 @@ export class AdminController {
   }
 
   @Get('schedules')
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF, Role.KDS)
   listSchedules(@Query('workDate') workDate?: string) {
     return this.adminService.listSchedules(workDate);
+  }
+
+  @Patch('schedules/:id/self-status')
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF, Role.KDS)
+  selfUpdateScheduleStatus(
+    @Param('id') id: string,
+    @Body() body: { status: ScheduleStatus },
+    @Req() req: any,
+  ) {
+    return this.adminService.selfUpdateScheduleStatus(id, body.status, req.user);
   }
 
   @Post('schedules')

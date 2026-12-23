@@ -497,6 +497,73 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     return updated;
   }
 
+  async bulkUpdateItemStatus(itemIds: string[], status: OrderItemStatus) {
+    if (!itemIds || itemIds.length === 0) return { updated: 0 };
+    const items = await this.prisma.orderItem.findMany({
+      where: { id: { in: itemIds } },
+      include: {
+        batch: {
+          include: {
+            order: { include: { session: { include: { table: true } } } },
+          },
+        },
+      },
+    });
+    if (items.length === 0) return { updated: 0 };
+
+    await this.prisma.orderItem.updateMany({
+      where: { id: { in: items.map((i) => i.id) } },
+      data: { status },
+    });
+
+    const tableIds = new Set<string>();
+    const ordersEmitted = new Set<string>();
+    for (const item of items) {
+      tableIds.add(item.batch.order.session.tableId);
+      if (!ordersEmitted.has(item.batch.orderId)) {
+        ordersEmitted.add(item.batch.orderId);
+        this.events.emitAll('order:updated', {
+          orderId: item.batch.orderId,
+          qrToken: item.batch.order.session.table.qrToken,
+        });
+      }
+    }
+    for (const tableId of tableIds) {
+      this.events.emitAll('tables:updated', { tableId });
+    }
+    this.events.emitAll('kds:updated', { bulk: true, count: items.length });
+    return { updated: items.length };
+  }
+
+  async listKdsHistory(date?: string, station?: Station) {
+    const base = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00`) : new Date();
+    const start = new Date(base);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(base);
+    end.setHours(23, 59, 59, 999);
+
+    return this.prisma.orderItem.findMany({
+      where: {
+        status: { in: [OrderItemStatus.SERVED, OrderItemStatus.VOIDED] },
+        updatedAt: { gte: start, lte: end },
+        ...(station ? { stationSnapshot: station } : {}),
+      },
+      include: {
+        batch: {
+          include: {
+            order: {
+              include: {
+                session: { include: { table: true } },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 250,
+    });
+  }
+
   // STF-06 & MGR-09: Xử lý sai/đổi món (VOID / DISCOUNT + Tạo món bù ưu tiên)
   async requestItemAdjustment(
     itemId: string,

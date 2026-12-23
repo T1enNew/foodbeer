@@ -54,6 +54,15 @@ class UpdateItemStatusDto {
   status: OrderItemStatus;
 }
 
+class BulkUpdateItemStatusDto {
+  @IsArray()
+  @IsString({ each: true })
+  itemIds: string[];
+
+  @IsEnum(OrderItemStatus)
+  status: OrderItemStatus;
+}
+
 class AdjustItemDto {
   @IsEnum(AdjustmentAction)
   action: AdjustmentAction;
@@ -129,6 +138,18 @@ export class OrdersController {
   @Get('kds')
   listKds(@Query('station') station?: Station) {
     return this.ordersService.listKdsItems(station);
+  }
+
+  // Lịch sử các món Bếp/Bar đã hoàn thành / hủy theo ngày
+  @Get('kds/history')
+  listKdsHistory(@Query('date') date?: string, @Query('station') station?: Station) {
+    return this.ordersService.listKdsHistory(date, station);
+  }
+
+  // Cập nhật nhanh nhiều món cùng lúc theo phiếu bàn/đợt
+  @Patch('kds/bulk-status')
+  bulkUpdateItemStatus(@Body() dto: BulkUpdateItemStatusDto) {
+    return this.ordersService.bulkUpdateItemStatus(dto.itemIds, dto.status);
   }
 
   @Patch('items/:id/status')

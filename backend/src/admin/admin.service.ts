@@ -252,7 +252,12 @@ export class AdminService {
         },
         include: {
           session: { include: { table: true } },
+          payments: {
+            where: { status: PaymentStatus.COMPLETED },
+            orderBy: { paidAt: 'asc' },
+          },
           batches: {
+            orderBy: { batchNo: 'asc' },
             include: { items: true },
           },
         },
@@ -424,6 +429,58 @@ export class AdminService {
 
     const grossProfit = paidRevenue - totalPaidCogs;
 
+    const invoices = ordersInRange.map((o) => {
+      const paidAmount = o.payments.reduce((s, p) => s + (p.amount || 0), 0);
+      const batches = o.batches.map((b) => ({
+        id: b.id,
+        batchNo: b.batchNo,
+        source: b.source,
+        createdAt: b.createdAt.toISOString(),
+        items: b.items.map((it) => ({
+          id: it.id,
+          name: it.itemNameSnapshot,
+          station: it.stationSnapshot,
+          qty: it.qty,
+          unitPrice: it.unitPriceSnapshot,
+          discountAmount: it.discountAmount,
+          amount: Math.max(0, it.unitPriceSnapshot * it.qty - it.discountAmount),
+          status: it.status,
+          note: it.note,
+        })),
+      }));
+      const totalItemCount = o.batches
+        .flatMap((b) => b.items)
+        .filter((it) => it.status !== OrderItemStatus.VOIDED)
+        .reduce((s, it) => s + it.qty, 0);
+
+      return {
+        id: o.id,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        tableName: o.session?.table?.name || 'Bàn',
+        zone: o.session?.table?.zone || '',
+        guestCount: o.session?.guestCount || 0,
+        openedAt: (o.session?.openedAt || o.createdAt).toISOString(),
+        closedAt: o.session?.closedAt ? o.session.closedAt.toISOString() : null,
+        createdAt: o.createdAt.toISOString(),
+        subtotal: o.subtotal,
+        discount: o.discount,
+        total: o.total,
+        paidAmount,
+        remainingDue: Math.max(0, o.total - paidAmount),
+        totalItemCount,
+        payments: o.payments.map((p) => ({
+          id: p.id,
+          method: p.method,
+          amount: p.amount,
+          paidAt: (p.paidAt || p.createdAt).toISOString(),
+          isDeposit: Boolean(p.idempotencyKey?.startsWith('res-deposit-')),
+          providerRef: p.providerRef,
+        })),
+        batches,
+      };
+    });
+
     return {
       range,
       dateLabel,
@@ -450,6 +507,7 @@ export class AdminService {
       orderedItems,
       hourlyRevenue,
       transactions,
+      invoices,
     };
   }
 
@@ -688,8 +746,32 @@ export class AdminService {
         user: { select: { id: true, username: true, fullName: true, role: true, isActive: true } },
       },
       orderBy: [{ workDate: 'desc' }, { startTime: 'asc' }],
-      take: 100,
+      take: 250,
     });
+  }
+
+  async selfUpdateScheduleStatus(
+    scheduleId: string,
+    status: ScheduleStatus,
+    actor: { sub: string; role: Role; branchId: string },
+  ) {
+    const existing = await this.prisma.staffSchedule.findUnique({ where: { id: scheduleId } });
+    if (!existing) throw new NotFoundException('Không tìm thấy ca làm việc');
+    if (existing.userId !== actor.sub && actor.role !== Role.ADMIN && actor.role !== Role.MANAGER) {
+      throw new ForbiddenException('Bạn chỉ có thể chấm công ca làm của chính mình');
+    }
+    if (status !== ScheduleStatus.CHECKED_IN && status !== ScheduleStatus.COMPLETED) {
+      throw new BadRequestException('Chỉ được phép cập nhật trạng thái Vào ca hoặc Hoàn thành ca');
+    }
+    const updated = await this.prisma.staffSchedule.update({
+      where: { id: scheduleId },
+      data: { status },
+      include: {
+        user: { select: { id: true, username: true, fullName: true, role: true } },
+      },
+    });
+    this.events.emitAll('schedules:updated', { scheduleId, status });
+    return updated;
   }
 
   async createSchedule(

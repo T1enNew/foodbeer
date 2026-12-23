@@ -53,6 +53,7 @@ import SoftIconSidebar, { SidebarNavGroup } from '@/components/SoftIconSidebar';
 import ManagerReservationsModule from '@/components/ManagerReservationsModule';
 import ManagerHrRosterModule from '@/components/ManagerHrRosterModule';
 import ManagerStaffModule from '@/components/ManagerStaffModule';
+import MyScheduleModule from '@/components/MyScheduleModule';
 import ZoneSpaceStrip, { ZoneSpaceItem } from '@/components/ZoneSpaceStrip';
 import ManagerQrPrintModule from '@/components/ManagerQrPrintModule';
 import DailySalesReportModule from '@/components/DailySalesReportModule';
@@ -71,6 +72,7 @@ type ManagerModule =
   | 'menu'
   | 'staff'
   | 'hr'
+  | 'my_schedule'
   | 'zones'
   | 'qr'
   | 'config';
@@ -84,6 +86,7 @@ const MANAGER_MODULES: readonly ManagerModule[] = [
   'menu',
   'staff',
   'hr',
+  'my_schedule',
   'zones',
   'qr',
   'config',
@@ -178,7 +181,7 @@ export default function ManagerWorkspacePage() {
   const loadAll = useCallback(async () => {
     if (!session) return;
     try {
-      const [tablesData, reqData, menuData, resData, notifRes] = await Promise.all([
+      const [tablesData, reqData, menuData, resData, notifRes, schedData] = await Promise.all([
         apiFetch<FloorTable[]>('/tables'),
         apiFetch<any[]>('/tables/quick-requests', { token: session.token }),
         apiFetch<any[]>('/menu/internal', { token: session.token }),
@@ -186,12 +189,14 @@ export default function ManagerWorkspacePage() {
         apiFetch<{ unreadCount: number; items: any[] }>('/notifications/me', {
           token: session.token,
         }).catch(() => ({ unreadCount: 0, items: [] })),
+        apiFetch<any[]>('/admin/schedules', { token: session.token }).catch(() => []),
       ]);
       setTables(tablesData);
       setRequests(reqData);
       setMenuItems(menuData);
       setReservations(resData);
       setServerNotifications(notifRes.items || []);
+      setSchedules(schedData);
 
       if (!selectedTableIdRef.current && tablesData.length > 0) {
         const occupied = tablesData.find((t) => t.status !== 'EMPTY') || tablesData[0];
@@ -199,18 +204,16 @@ export default function ManagerWorkspacePage() {
       }
 
       if (isManager) {
-        const [dashData, ordersData, usersData, schedData, zoneData] = await Promise.all([
+        const [dashData, ordersData, usersData, zoneData] = await Promise.all([
           apiFetch<any>('/admin/dashboard', { token: session.token }),
           apiFetch<any[]>('/admin/orders?limit=25', { token: session.token }),
           apiFetch<any[]>('/admin/users', { token: session.token }),
-          apiFetch<any[]>('/admin/schedules', { token: session.token }),
           apiFetch<ZoneSpaceItem[]>('/zones', { token: session.token }).catch(() => []),
         ]);
         setDashboard(dashData);
         setOrders(ordersData);
-    setReportTick((v) => v + 1);
+        setReportTick((v) => v + 1);
         setStaffList(usersData);
-        setSchedules(schedData);
         setZones(zoneData);
         if (dashData?.branch) {
           setUndoSeconds(dashData.branch.undoSeconds);
@@ -539,6 +542,9 @@ export default function ManagerWorkspacePage() {
     { id: 'menu', label: 'Thực đơn & Hết món', shortLabel: 'Menu', icon: UtensilsCrossed },
     { id: 'staff', label: 'Quản lý Nhân sự', shortLabel: 'Nhân sự', icon: Users, managerOnly: true },
     { id: 'hr', label: 'Phân lịch làm việc', shortLabel: 'Phân ca', icon: CalendarClock, managerOnly: true },
+    ...(!isManager
+      ? [{ id: 'my_schedule' as ManagerModule, label: 'Lịch làm việc của tôi', shortLabel: 'Lịch ca', icon: CalendarClock }]
+      : []),
     { id: 'zones', label: 'Khu vực & Không gian', shortLabel: 'Khu vực', icon: Images, managerOnly: true },
     { id: 'qr', label: 'In mã QR Bàn', shortLabel: 'In QR', icon: QrCode },
     { id: 'config', label: 'Cấu hình Undo & Lọc', shortLabel: 'Cấu hình', icon: Settings, managerOnly: true },
@@ -613,7 +619,14 @@ export default function ManagerWorkspacePage() {
             directItemId: 'config',
           },
         ]
-      : []),
+      : [
+          {
+            id: 'grp-my-schedule',
+            label: 'Lịch ca của tôi',
+            icon: CalendarClock,
+            directItemId: 'my_schedule',
+          },
+        ]),
   ];
 
   const selectedItems = selectedTable?.activeOrder?.batches?.flatMap((b) => b.items) || [];
@@ -2001,6 +2014,17 @@ export default function ManagerWorkspacePage() {
                 </button>
               </div>
             </div>
+          )}
+
+          {/* ================= MODULE: LỊCH CA CỦA TÔI (CHO NHÂN VIÊN STAFF) ================= */}
+          {activeModule === 'my_schedule' && (
+            <MyScheduleModule
+              token={session.token}
+              currentUserId={session.user.id}
+              schedules={schedules}
+              onRefresh={loadAll}
+              onFlash={flash}
+            />
           )}
         </main>
       </div>
