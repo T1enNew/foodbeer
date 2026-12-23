@@ -280,29 +280,41 @@ export default function ManagerStaffModule({
         </button>
       </div>
 
-      {/* Danh sách nhân sự */}
-      <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
+      {/* Danh sách nhân sự dạng List gọn gàng */}
+      <div className="overflow-hidden rounded-2xl border border-[#E8DDD0] bg-white shadow-sm">
         {filtered.length === 0 ? (
           <div className="py-12 text-center text-xs text-[#8A796E]">
             Không tìm thấy nhân sự nào khớp bộ lọc.
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((u) => {
-              const active = u.isActive !== false;
-              const isKds = u.role === 'KDS';
-              const isBusy = busyId === u.id;
-              return (
-                <div
-                  key={u.id}
-                  className="flex flex-col justify-between rounded-2xl border border-[#EFE6DA] bg-[#FAF7F2]/60 p-4 transition hover:bg-white hover:shadow-sm"
-                >
-                  <div className="flex items-start justify-between gap-3">
+          <>
+            {/* Tiêu đề cột (Desktop) */}
+            <div className="hidden grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_168px] items-center gap-4 border-b border-[#EFE6DA] bg-[#FAF7F2] px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#8A796E] sm:grid">
+              <span>Nhân sự</span>
+              <span>Bộ phận</span>
+              <span>Trạng thái</span>
+              <span className="text-right">Thao tác</span>
+            </div>
+
+            <div className="divide-y divide-[#F3ECE1]">
+              {filtered.map((u) => {
+                const active = u.isActive !== false;
+                const isKds = u.role === 'KDS';
+                const isMgr = u.role === 'MANAGER';
+                const isBusy = busyId === u.id;
+                return (
+                  <div
+                    key={u.id}
+                    className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-[#FAF7F2]/60 sm:grid sm:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1fr)_168px] sm:items-center sm:gap-4 sm:px-5"
+                  >
+                    {/* Cột 1: Avatar + Tên + Username */}
                     <div className="flex min-w-0 items-center gap-3">
                       <div
-                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xs font-black ${
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
                           isKds
                             ? 'bg-amber-100 text-amber-800'
+                            : isMgr
+                            ? 'bg-indigo-100 text-indigo-800'
                             : 'bg-[#FCECE4] text-[#DC531F]'
                         }`}
                       >
@@ -312,65 +324,85 @@ export default function ManagerStaffModule({
                         <div className="truncate text-sm font-extrabold text-[#231914]">
                           {u.fullName}
                         </div>
-                        <div className="truncate font-mono text-xs text-[#746358]">@{u.username}</div>
-                        <div className="mt-1 flex items-center gap-1.5">
-                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#5E4E45] ring-1 ring-[#E8DDD0]">
-                            {isKds ? 'Bếp & Bar (KDS)' : u.role === 'MANAGER' ? 'Quản lý ca' : 'Phục vụ / Thu ngân'}
-                          </span>
+                        <div className="truncate font-mono text-xs text-[#746358]">
+                          @{u.username}
                         </div>
                       </div>
                     </div>
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10.5px] font-bold ${
-                        active
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-zinc-200 text-zinc-600'
-                      }`}
-                    >
-                      <BadgeCheck className="h-3 w-3" />
-                      {active ? 'Hoạt động' : 'Đã khóa'}
-                    </span>
-                  </div>
 
-                  {/* Nút thao tác Sửa / Khóa / Xóa gọn gàng */}
-                  <div className="mt-3 flex items-center justify-end gap-1.5 border-t border-[#EFE6DA] pt-2.5">
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => openEditModal(u)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E6DACD] bg-white px-2.5 text-[11px] font-bold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F] disabled:opacity-50"
-                    >
-                      <Pencil className="h-3 w-3" /> Sửa
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleToggleActive(u)}
-                      title={active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E6DACD] bg-white px-2.5 text-[11px] font-semibold text-[#5E4E45] transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
-                    >
-                      {active ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                      {active ? 'Khóa' : 'Mở'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void handleDelete(u)}
-                      title="Xóa tài khoản"
-                      aria-label={`Xóa ${u.fullName}`}
-                      className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#E6DACD] bg-white text-[#8A796E] transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {/* Cột 2: Bộ phận */}
+                    <div className="flex items-center">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          isKds
+                            ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
+                            : isMgr
+                            ? 'bg-indigo-50 text-indigo-800 ring-1 ring-indigo-200/80'
+                            : 'bg-[#FAF7F2] text-[#5E4E45] ring-1 ring-[#E8DDD0]'
+                        }`}
+                      >
+                        {isKds
+                          ? 'Bếp & Bar (KDS)'
+                          : isMgr
+                          ? 'Quản lý ca'
+                          : 'Phục vụ / Thu ngân'}
+                      </span>
+                    </div>
+
+                    {/* Cột 3: Trạng thái */}
+                    <div className="flex items-center">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          active
+                            ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80'
+                            : 'bg-zinc-100 text-zinc-600 ring-1 ring-zinc-200'
+                        }`}
+                      >
+                        <BadgeCheck className="h-3.5 w-3.5" />
+                        {active ? 'Hoạt động' : 'Đã khóa'}
+                      </span>
+                    </div>
+
+                    {/* Cột 4: Thao tác */}
+                    <div className="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => openEditModal(u)}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6DACD] bg-white px-2.5 text-xs font-bold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F] disabled:opacity-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Sửa
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleToggleActive(u)}
+                        title={active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6DACD] bg-white px-2.5 text-xs font-semibold text-[#5E4E45] transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 disabled:opacity-50"
+                      >
+                        {active ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+                        {active ? 'Khóa' : 'Mở'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleDelete(u)}
+                        title="Xóa tài khoản"
+                        aria-label={`Xóa ${u.fullName}`}
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E6DACD] bg-white text-[#8A796E] transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
-      {/* Modal Thêm / Sửa nhân viên */}
+      {/* Modal Thêm / Sửa nhân viên — rộng rãi, thoáng mắt */}
       {modalOpen && (
         <div
           onClick={() => setModalOpen(false)}
@@ -379,97 +411,151 @@ export default function ManagerStaffModule({
           <form
             onSubmit={handleSubmit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-3xl border border-[#E8DDD0] bg-white p-6 shadow-2xl"
+            className="w-full max-w-xl overflow-hidden rounded-3xl border border-[#E8DDD0] bg-white shadow-2xl"
           >
-            <div className="flex items-center justify-between">
+            {/* Header */}
+            <div className="flex items-start justify-between gap-4 border-b border-[#F2EAE0] px-6 py-5">
               <div>
                 <h3 className="font-display text-lg font-extrabold text-[#231914]">
                   {editingUser ? 'Chỉnh sửa thông tin nhân sự' : 'Thêm tài khoản nhân sự mới'}
                 </h3>
-                <p className="text-xs text-[#746358]">
+                <p className="mt-0.5 text-xs text-[#746358]">
                   {editingUser
-                    ? 'Sửa họ tên, bộ phận, tên đăng nhập hoặc đặt lại mật khẩu'
-                    : 'Quản lý tạo tài khoản nhân viên dưới quyền (Phục vụ / Bếp-Bar)'}
+                    ? 'Cập nhật họ tên, tài khoản, bộ phận làm việc hoặc đặt lại mật khẩu.'
+                    : 'Tạo tài khoản mới cho nhân sự dưới quyền truy cập hệ thống.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FAF7F2] text-[#231914]"
+                aria-label="Đóng"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EAE0D5] bg-[#FAF7F2] text-[#5E4E45] transition hover:bg-[#EFE6DA] hover:text-[#231914]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {err && (
-              <div className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
-                {err}
-              </div>
-            )}
+            {/* Body */}
+            <div className="space-y-4 px-6 py-5">
+              {err && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                  {err}
+                </div>
+              )}
 
-            <div className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-[#5E4E45]">Họ và tên *</label>
+                <label className="block text-xs font-bold text-[#5E4E45]">Họ và tên *</label>
                 <input
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="VD: Nguyễn Minh Khang"
-                  className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 text-sm outline-none focus:border-[#DC531F] focus:bg-white"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-4 text-sm font-medium text-[#231914] outline-none transition focus:border-[#DC531F] focus:bg-white"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="font-bold text-[#5E4E45]">Tên đăng nhập *</label>
+                  <label className="block text-xs font-bold text-[#5E4E45]">Tên đăng nhập *</label>
                   <input
                     required
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="vd: staff5"
-                    className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 font-mono text-sm outline-none focus:border-[#DC531F] focus:bg-white"
+                    placeholder="VD: bep02"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-4 font-mono text-sm text-[#231914] outline-none transition focus:border-[#DC531F] focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-[#5E4E45]">
-                    {editingUser ? 'Mật khẩu mới (tùy chọn)' : 'Mật khẩu khởi tạo'}
+                  <label className="block text-xs font-bold text-[#5E4E45]">
+                    {editingUser ? 'Mật khẩu mới (tùy chọn)' : 'Mật khẩu khởi tạo *'}
                   </label>
                   <input
                     required={!editingUser}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={editingUser ? 'Để trống nếu giữ nguyên' : '123456'}
-                    className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 text-sm outline-none focus:border-[#DC531F] focus:bg-white"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-4 text-sm text-[#231914] outline-none transition focus:border-[#DC531F] focus:bg-white"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-[#5E4E45]">Bộ phận làm việc</label>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as any)}
-                  className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 text-sm font-bold text-[#231914]"
+                <label className="block text-xs font-bold text-[#5E4E45]">Bộ phận làm việc</label>
+                <div
+                  className={`mt-2 grid gap-2.5 ${
+                    actorRole === 'ADMIN' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                  }`}
                 >
-                  <option value="STAFF">Phục vụ / Thu ngân (STAFF)</option>
-                  <option value="KDS">Bếp nóng / Quầy Bar (KDS)</option>
-                  {actorRole === 'ADMIN' && <option value="MANAGER">Quản lý ca (MANAGER)</option>}
-                </select>
+                  {[
+                    {
+                      id: 'STAFF' as const,
+                      title: 'Phục vụ / Thu ngân',
+                      desc: 'Mở bàn, gọi món, thanh toán',
+                    },
+                    {
+                      id: 'KDS' as const,
+                      title: 'Bếp & Quầy Bar',
+                      desc: 'Màn hình KDS, in phiếu 80mm',
+                    },
+                    ...(actorRole === 'ADMIN'
+                      ? [
+                          {
+                            id: 'MANAGER' as const,
+                            title: 'Quản lý ca',
+                            desc: 'Điều hành bàn, nhân sự, báo cáo',
+                          },
+                        ]
+                      : []),
+                  ].map((opt) => {
+                    const selected = role === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setRole(opt.id)}
+                        className={`rounded-2xl border p-3.5 text-left transition ${
+                          selected
+                            ? 'border-[#DC531F] bg-[#FCECE4]/60 ring-2 ring-[#DC531F]/15'
+                            : 'border-[#E6DACD] bg-[#FAF7F2]/60 hover:border-[#CBBCA9] hover:bg-white'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`text-xs font-extrabold ${
+                              selected ? 'text-[#DC531F]' : 'text-[#231914]'
+                            }`}
+                          >
+                            {opt.title}
+                          </span>
+                          <span
+                            className={`h-4 w-4 shrink-0 rounded-full border-2 ${
+                              selected
+                                ? 'border-[#DC531F] bg-[#DC531F] shadow-[inset_0_0_0_2.5px_#fff]'
+                                : 'border-[#CFC1B1] bg-white'
+                            }`}
+                          />
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-[#746358]">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-2.5 border-t border-[#F2EAE0] bg-[#FAF7F2]/70 px-6 py-4">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-xl border border-[#DFD4C5] bg-white px-4 py-2.5 text-xs font-bold text-[#231914]"
+                className="h-10 rounded-xl border border-[#DFD4C5] bg-white px-5 text-xs font-bold text-[#231914] transition hover:bg-[#F3ECE1]"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-[#DC531F] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#B94114] disabled:opacity-50"
+                className="h-10 rounded-xl bg-[#DC531F] px-6 text-xs font-extrabold text-white shadow-sm shadow-[#DC531F]/25 transition hover:bg-[#B94114] disabled:opacity-50"
               >
                 {saving ? 'Đang lưu...' : editingUser ? 'Lưu thay đổi' : 'Tạo nhân sự'}
               </button>
