@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
-  Flame,
   History,
   Layers,
   LayoutDashboard,
@@ -18,7 +17,6 @@ import {
   Search,
   Volume2,
   VolumeX,
-  Wine,
   X,
 } from 'lucide-react';
 import {
@@ -118,25 +116,6 @@ export default function KdsPrinterPage() {
     [activeModule, setSearchParams],
   );
 
-  const rawStation = searchParams.get('station');
-  const stationFilter: 'ALL' | 'KITCHEN' | 'BAR' =
-    rawStation === 'KITCHEN' || rawStation === 'BAR' ? rawStation : 'ALL';
-  const setStationFilter = useCallback(
-    (next: 'ALL' | 'KITCHEN' | 'BAR') => {
-      if (next === stationFilter) return;
-      setSearchParams(
-        (prev) => {
-          const params = new URLSearchParams(prev);
-          if (next === 'ALL') params.delete('station');
-          else params.set('station', next);
-          return params;
-        },
-        { replace: true },
-      );
-    },
-    [stationFilter, setSearchParams],
-  );
-
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'SENT_TO_KITCHEN' | 'PREPARING' | 'READY'>('ALL');
   const [queueViewMode, setQueueViewMode] = useState<'tickets' | 'summary'>('tickets');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -149,11 +128,12 @@ export default function KdsPrinterPage() {
 
   const [menuItems, setMenuItems] = useState<MenuItemRow[]>([]);
   const [stockSearch, setStockSearch] = useState('');
+  const [stockCategory, setStockCategory] = useState('Tất cả');
   const [stockFilter, setStockFilter] = useState<'ALL' | 'AVAILABLE' | 'OUT'>('ALL');
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   const [printJobs, setPrintJobs] = useState<PrintJob[]>([]);
-  const [printTypeFilter, setPrintTypeFilter] = useState<'ALL' | 'KITCHEN_TICKET' | 'BAR_TICKET' | 'BILL'>('ALL');
+  const [printTypeFilter, setPrintTypeFilter] = useState<'ALL' | 'KITCHEN' | 'BILL'>('ALL');
   const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);
 
   const [schedules, setSchedules] = useState<StaffScheduleItem[]>([]);
@@ -200,13 +180,11 @@ export default function KdsPrinterPage() {
   const loadAll = useCallback(async () => {
     if (!session) return;
     try {
-      const qStation = stationFilter === 'ALL' ? '' : `?station=${stationFilter}`;
       const histParams = new URLSearchParams();
       if (historyDate) histParams.set('date', historyDate);
-      if (stationFilter !== 'ALL') histParams.set('station', stationFilter);
 
       const [kdsData, histData, jobsData, menuData, schedData, notifRes] = await Promise.all([
-        apiFetch<KdsItem[]>(`/orders/kds${qStation}`),
+        apiFetch<KdsItem[]>('/orders/kds'),
         apiFetch<KdsItem[]>(`/orders/kds/history?${histParams.toString()}`).catch(() => []),
         apiFetch<PrintJob[]>('/print/jobs?limit=40'),
         apiFetch<MenuItemRow[]>('/menu/internal', { token: session.token }).catch(() => []),
@@ -228,7 +206,7 @@ export default function KdsPrinterPage() {
     } catch {
       // ignore transient errors
     }
-  }, [session, stationFilter, historyDate]);
+  }, [session, historyDate]);
 
   useEffect(() => {
     void loadAll();
@@ -404,7 +382,6 @@ export default function KdsPrinterPage() {
       string,
       {
         name: string;
-        station: 'KITCHEN' | 'BAR';
         queuedQty: number;
         preparingQty: number;
         readyQty: number;
@@ -414,10 +391,9 @@ export default function KdsPrinterPage() {
     >();
 
     for (const it of filteredQueueItems) {
-      const key = `${it.itemNameSnapshot}__${it.stationSnapshot}`;
+      const key = it.itemNameSnapshot;
       const row = map.get(key) || {
         name: it.itemNameSnapshot,
-        station: it.stationSnapshot,
         queuedQty: 0,
         preparingQty: 0,
         readyQty: 0,
@@ -455,10 +431,15 @@ export default function KdsPrinterPage() {
     });
   }, [historyItems, historyStatusFilter, historySearch]);
 
+  const stockCategories = useMemo(
+    () => ['Tất cả', ...Array.from(new Set(menuItems.map((m) => m.category)))],
+    [menuItems],
+  );
+
   const filteredStock = useMemo(() => {
     const q = stockSearch.trim().toLowerCase();
     return menuItems.filter((m) => {
-      if (stationFilter !== 'ALL' && m.station !== stationFilter) return false;
+      if (stockCategory !== 'Tất cả' && m.category !== stockCategory) return false;
       if (stockFilter === 'AVAILABLE' && !m.isAvailable) return false;
       if (stockFilter === 'OUT' && m.isAvailable) return false;
       if (!q) return true;
@@ -467,13 +448,13 @@ export default function KdsPrinterPage() {
         m.category.toLowerCase().includes(q)
       );
     });
-  }, [menuItems, stationFilter, stockFilter, stockSearch]);
+  }, [menuItems, stockCategory, stockFilter, stockSearch]);
 
   const filteredPrintJobs = useMemo(() => {
     return printJobs.filter((j) => {
       if (printTypeFilter === 'ALL') return true;
       if (printTypeFilter === 'BILL') return j.type === 'PRE_BILL' || j.type === 'RECEIPT';
-      return j.type === printTypeFilter;
+      return j.type === 'KITCHEN_TICKET' || j.type === 'BAR_TICKET';
     });
   }, [printJobs, printTypeFilter]);
 
@@ -490,7 +471,7 @@ export default function KdsPrinterPage() {
   ).length;
 
   const navItems: Array<{ id: KdsModule; label: string; shortLabel: string; icon: any; badge?: number }> = [
-    { id: 'queue', label: 'Màn hình Bếp / Bar', shortLabel: 'Bếp/Bar', icon: ChefHat, badge: queuedCount + prepCount },
+    { id: 'queue', label: 'Màn hình Khu Bếp', shortLabel: 'Khu Bếp', icon: ChefHat, badge: queuedCount + prepCount },
     { id: 'history', label: 'Lịch sử món đã làm', shortLabel: 'Lịch sử', icon: History },
     { id: 'stock', label: 'Báo Hết món nhanh', shortLabel: 'Hết món', icon: PackageX, badge: outOfStockCount },
     { id: 'printer', label: 'Máy in nhiệt 80mm', shortLabel: 'In 80mm', icon: Printer },
@@ -507,7 +488,7 @@ export default function KdsPrinterPage() {
     },
     {
       id: 'kds-ops',
-      label: 'Quản lý Bếp & Bar',
+      label: 'Quản lý Khu Bếp',
       icon: Layers,
       items: [
         { id: 'history', label: 'Lịch sử món đã làm', icon: History },
@@ -606,32 +587,6 @@ export default function KdsPrinterPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* Bộ lọc trạm dùng chung cho Bếp/Bar */}
-            {(activeModule === 'queue' || activeModule === 'history' || activeModule === 'stock') && (
-              <div className="hidden items-center gap-1 rounded-full border border-[#E8DDD0] bg-white p-0.5 text-xs font-bold sm:flex">
-                {(
-                  [
-                    ['ALL', 'Tất cả'],
-                    ['KITCHEN', 'Bếp nóng'],
-                    ['BAR', 'Quầy Bar'],
-                  ] as const
-                ).map(([st, label]) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStationFilter(st)}
-                    className={`rounded-full px-3 py-1 transition ${
-                      stationFilter === st
-                        ? 'bg-[#231914] text-white'
-                        : 'text-[#6B5B51] hover:text-[#231914]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-
             <button
               type="button"
               onClick={() => setSoundOn((s) => !s)}
@@ -692,7 +647,7 @@ export default function KdsPrinterPage() {
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#E8DDD0] bg-white p-4 shadow-sm">
-                  <div className="text-xs font-semibold text-[#746358]">Đang trên bếp / bar</div>
+                  <div className="text-xs font-semibold text-[#746358]">Đang chế biến</div>
                   <div className="mt-1.5 text-right font-display text-3xl font-extrabold tabular-nums text-amber-600">
                     {prepCount}
                   </div>
@@ -727,24 +682,6 @@ export default function KdsPrinterPage() {
                       }`}
                     >
                       {label}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Bộ lọc trạm cho mobile */}
-                <div className="flex items-center gap-1.5 sm:hidden">
-                  {(['ALL', 'KITCHEN', 'BAR'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setStationFilter(st)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                        stationFilter === st
-                          ? 'bg-[#DC531F] text-white'
-                          : 'bg-[#FAF7F2] text-[#6B5B51]'
-                      }`}
-                    >
-                      {st === 'ALL' ? 'Cả 2 trạm' : st === 'KITCHEN' ? 'Bếp' : 'Bar'}
                     </button>
                   ))}
                 </div>
@@ -876,7 +813,6 @@ export default function KdsPrinterPage() {
                             {/* Danh sách món trong phiếu bàn */}
                             <div className="divide-y divide-[#F3ECE1] px-4">
                               {ticket.items.map((it) => {
-                                const isBar = it.stationSnapshot === 'BAR';
                                 const isItemBusy = busyKey === it.id;
                                 return (
                                   <div
@@ -893,20 +829,6 @@ export default function KdsPrinterPage() {
                                             {it.itemNameSnapshot}
                                           </div>
                                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                            <span
-                                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                                                isBar
-                                                  ? 'bg-sky-50 text-sky-700'
-                                                  : 'bg-orange-50 text-[#DC531F]'
-                                              }`}
-                                            >
-                                              {isBar ? (
-                                                <Wine className="h-2.5 w-2.5" />
-                                              ) : (
-                                                <Flame className="h-2.5 w-2.5" />
-                                              )}
-                                              {isBar ? 'Quầy Bar' : 'Bếp nóng'}
-                                            </span>
                                             <span
                                               className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                                                 it.status === 'READY'
@@ -1017,31 +939,19 @@ export default function KdsPrinterPage() {
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-3xl border border-[#E8DDD0] bg-white shadow-sm">
-                  <div className="hidden grid-cols-[minmax(0,2fr)_110px_110px_minmax(0,2fr)] items-center gap-4 border-b border-[#EFE6DA] bg-[#FAF7F2] px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#8A796E] sm:grid">
+                  <div className="hidden grid-cols-[minmax(0,2fr)_110px_minmax(0,2.2fr)] items-center gap-4 border-b border-[#EFE6DA] bg-[#FAF7F2] px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#8A796E] sm:grid">
                     <span>Tên món cần làm</span>
-                    <span>Trạm</span>
                     <span className="text-center">Tổng SL</span>
                     <span>Phân bổ theo bàn</span>
                   </div>
                   <div className="divide-y divide-[#F3ECE1]">
                     {dishSummaryList.map((row) => (
                       <div
-                        key={`${row.name}-${row.station}`}
-                        className="flex flex-col gap-2 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,2fr)_110px_110px_minmax(0,2fr)] sm:items-center sm:gap-4"
+                        key={row.name}
+                        className="flex flex-col gap-2 px-5 py-3.5 sm:grid sm:grid-cols-[minmax(0,2fr)_110px_minmax(0,2.2fr)] sm:items-center sm:gap-4"
                       >
                         <div className="font-display text-sm font-extrabold text-[#231914]">
                           {row.name}
-                        </div>
-                        <div>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                              row.station === 'BAR'
-                                ? 'bg-sky-50 text-sky-700'
-                                : 'bg-[#FCECE4] text-[#DC531F]'
-                            }`}
-                          >
-                            {row.station === 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}
-                          </span>
                         </div>
                         <div className="text-left sm:text-center">
                           <span className="inline-flex h-8 min-w-[36px] items-center justify-center rounded-xl bg-[#231914] px-2.5 font-display text-sm font-extrabold tabular-nums text-white">
@@ -1082,15 +992,9 @@ export default function KdsPrinterPage() {
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#E8DDD0] bg-white p-4 shadow-sm">
-                  <div className="text-xs font-semibold text-[#746358]">Bếp nóng / Quầy Bar</div>
+                  <div className="text-xs font-semibold text-[#746358]">Tổng lượt gọi</div>
                   <div className="mt-1 text-right font-display text-2xl font-extrabold tabular-nums text-[#231914]">
-                    {historyItems
-                      .filter((i) => i.status === 'SERVED' && i.stationSnapshot === 'KITCHEN')
-                      .reduce((s, i) => s + i.qty, 0)}{' '}
-                    /{' '}
-                    {historyItems
-                      .filter((i) => i.status === 'SERVED' && i.stationSnapshot === 'BAR')
-                      .reduce((s, i) => s + i.qty, 0)}
+                    {historyItems.length} món
                   </div>
                 </div>
                 <div className="rounded-2xl border border-[#E8DDD0] bg-white p-4 shadow-sm">
@@ -1152,11 +1056,10 @@ export default function KdsPrinterPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="hidden grid-cols-[110px_minmax(0,1.2fr)_minmax(0,2fr)_110px_110px] items-center gap-4 border-b border-[#EFE6DA] bg-[#FAF7F2] px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#8A796E] sm:grid">
+                    <div className="hidden grid-cols-[110px_minmax(0,1.2fr)_minmax(0,2.2fr)_110px] items-center gap-4 border-b border-[#EFE6DA] bg-[#FAF7F2] px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#8A796E] sm:grid">
                       <span>Hoàn thành</span>
                       <span>Bàn &amp; Đợt</span>
                       <span>Món ăn</span>
-                      <span>Trạm</span>
                       <span className="text-right">Trạng thái</span>
                     </div>
                     <div className="divide-y divide-[#F3ECE1]">
@@ -1165,7 +1068,7 @@ export default function KdsPrinterPage() {
                         return (
                           <div
                             key={it.id}
-                            className="flex flex-col gap-2 px-5 py-3 sm:grid sm:grid-cols-[110px_minmax(0,1.2fr)_minmax(0,2fr)_110px_110px] sm:items-center sm:gap-4"
+                            className="flex flex-col gap-2 px-5 py-3 sm:grid sm:grid-cols-[110px_minmax(0,1.2fr)_minmax(0,2.2fr)_110px] sm:items-center sm:gap-4"
                           >
                             <span className="font-mono text-xs font-bold text-[#746358]">
                               {new Date(it.updatedAt || it.createdAt).toLocaleTimeString('vi-VN', {
@@ -1193,17 +1096,6 @@ export default function KdsPrinterPage() {
                                 <div className="text-[11px] text-amber-700">Ghi chú: {it.note}</div>
                               )}
                             </div>
-                            <div>
-                              <span
-                                className={`inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                                  it.stationSnapshot === 'BAR'
-                                    ? 'bg-sky-50 text-sky-700'
-                                    : 'bg-[#FCECE4] text-[#DC531F]'
-                                }`}
-                              >
-                                {it.stationSnapshot === 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}
-                              </span>
-                            </div>
                             <div className="sm:text-right">
                               <span
                                 className={`inline-flex rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
@@ -1228,37 +1120,55 @@ export default function KdsPrinterPage() {
           {/* ================= MODULE 3: BÁO HẾT MÓN NHANH (86 MENU) ================= */}
           {activeModule === 'stock' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E8DDD0] bg-white px-4 py-3 shadow-sm">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      ['ALL', `Tất cả (${menuItems.length})`],
-                      ['AVAILABLE', `Đang bán (${menuItems.length - outOfStockCount})`],
-                      ['OUT', `Đang tạm hết (${outOfStockCount})`],
-                    ] as const
-                  ).map(([k, label]) => (
+              <div className="space-y-2.5 rounded-2xl border border-[#E8DDD0] bg-white px-4 py-3 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        ['ALL', `Tất cả (${menuItems.length})`],
+                        ['AVAILABLE', `Đang bán (${menuItems.length - outOfStockCount})`],
+                        ['OUT', `Đang tạm hết (${outOfStockCount})`],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setStockFilter(k)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                          stockFilter === k
+                            ? 'bg-[#231914] text-white'
+                            : 'bg-[#FAF7F2] text-[#6B5B51] hover:bg-[#EFE6DA]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A796E]" />
+                    <input
+                      value={stockSearch}
+                      onChange={(e) => setStockSearch(e.target.value)}
+                      placeholder="Tìm nhanh món để báo hết..."
+                      className="h-9 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] pl-8 pr-3 text-xs outline-none focus:border-[#DC531F] focus:bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-t border-[#F3ECE1] pt-2.5">
+                  {stockCategories.map((cat) => (
                     <button
-                      key={k}
+                      key={cat}
                       type="button"
-                      onClick={() => setStockFilter(k)}
-                      className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                        stockFilter === k
-                          ? 'bg-[#231914] text-white'
+                      onClick={() => setStockCategory(cat)}
+                      className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-bold transition ${
+                        stockCategory === cat
+                          ? 'bg-[#DC531F] text-white'
                           : 'bg-[#FAF7F2] text-[#6B5B51] hover:bg-[#EFE6DA]'
                       }`}
                     >
-                      {label}
+                      {cat}
                     </button>
                   ))}
-                </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A796E]" />
-                  <input
-                    value={stockSearch}
-                    onChange={(e) => setStockSearch(e.target.value)}
-                    placeholder="Tìm nhanh món để báo hết..."
-                    className="h-9 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] pl-8 pr-3 text-xs outline-none focus:border-[#DC531F] focus:bg-white"
-                  />
                 </div>
               </div>
 
@@ -1289,8 +1199,6 @@ export default function KdsPrinterPage() {
                             <span className="font-bold text-[#DC531F]">
                               {formatVnd(m.price)}/{m.unit}
                             </span>
-                            <span>•</span>
-                            <span>{m.station === 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}</span>
                           </div>
                         </div>
                       </div>
@@ -1428,8 +1336,7 @@ export default function KdsPrinterPage() {
                       {(
                         [
                           ['ALL', 'Tất cả'],
-                          ['KITCHEN_TICKET', 'Bếp nóng'],
-                          ['BAR_TICKET', 'Quầy Bar'],
+                          ['KITCHEN', 'Phiếu bếp'],
                           ['BILL', 'Tạm tính / Bill'],
                         ] as const
                       ).map(([k, label]) => (
@@ -1539,7 +1446,7 @@ export default function KdsPrinterPage() {
                 <div>
                   <div className="font-hand text-3xl font-bold text-[#DC531F]">FoodBeer.</div>
                   <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8A796E]">
-                    Kitchen &amp; Bar KDS
+                    Khu Bếp (KDS)
                   </div>
                 </div>
                 <button
@@ -1612,7 +1519,7 @@ export default function KdsPrinterPage() {
       <NotificationsDrawer
         open={notifOpen}
         onClose={() => setNotifOpen(false)}
-        roleLabel="Bếp / Quầy Bar (KDS)"
+        roleLabel="Khu Bếp (KDS)"
         items={kdsNotifications}
       />
     </div>

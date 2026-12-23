@@ -50,7 +50,7 @@ export default function LoginPage() {
         </h1>
         <p className="mt-1 text-xs leading-relaxed text-[#746358]">
           Hệ thống tự động đưa bạn vào đúng không gian làm việc theo vai trò: <b>Admin</b> (Tài
-          chính &amp; Hệ thống), <b>Quản lý</b> (Vận hành &amp; Nhân sự), <b>Bếp/Bar</b> (KDS).
+          chính &amp; Hệ thống), <b>Quản lý</b> (Vận hành &amp; Nhân sự), <b>Khu Bếp</b> (KDS).
         </p>
 
         {error && (

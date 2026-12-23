@@ -368,10 +368,10 @@ export class AdminService {
           totalItemRevenue += lineRev;
           if (isPaidOrder) totalPaidCogs += lineCogs;
 
-          const key = `${it.itemNameSnapshot}__${it.stationSnapshot}`;
+          const key = it.itemNameSnapshot;
           const prev = itemMap.get(key) ?? {
             name: it.itemNameSnapshot,
-            station: it.stationSnapshot,
+            station: 'KITCHEN',
             unitPrice: it.unitPriceSnapshot,
             totalQty: 0,
             paidQty: 0,

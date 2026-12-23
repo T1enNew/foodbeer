@@ -39,7 +39,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'Xuất phiếu tạm tính 80mm, thu tiền mặt / VietQR & xử lý gọi hỗ trợ',
     ],
     'KDS': [
-      'Theo dõi hàng đợi chế biến Bếp nóng / Quầy Bar Realtime',
+      'Theo dõi hàng đợi chế biến Khu Bếp Realtime',
       'Cập nhật tiến độ món (Đang làm → Sẵn sàng → Đã lên bàn)',
       'Xem & in phiếu nhiệt ảo khổ 80mm',
     ],
@@ -49,7 +49,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     'ADMIN': 'Chủ quán (Admin)',
     'MANAGER': 'Quản lý ca',
     'STAFF': 'Nhân viên phục vụ',
-    'KDS': 'Bếp & Quầy Bar (KDS)',
+    'KDS': 'Khu Bếp (KDS)',
   };
 
   int _tab = 0; // 0: Hồ sơ, 1: Bảo mật, 2: Lịch ca, 3: Quyền

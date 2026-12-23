@@ -275,7 +275,7 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '${formatVnd(m['price'] as num)} • ${m['station'] == 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}',
+                                      '${formatVnd(m['price'] as num)} • ${m['category'] ?? ''}',
                                       style: const TextStyle(
                                         color: FoodBeerColors.terracotta,
                                         fontWeight: FontWeight.w700,
@@ -413,7 +413,7 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                                     'items': items,
                                   });
                                   if (ctx.mounted) Navigator.pop(ctx);
-                                  _snack('Đã bắn $totalQty món thẳng xuống Bếp/Bar!');
+                                  _snack('Đã bắn $totalQty món thẳng xuống Bếp!');
                                   _reloadTable();
                                 },
                           style: FilledButton.styleFrom(
@@ -575,18 +575,22 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                   : isEmpty
                       ? Column(
                           children: [
-                            const Text(
-                              'Bàn đang trống — Mã QR chỉ cho xem thực đơn (0 PIN).',
+                            Text(
+                              widget.canManageTables
+                                  ? 'Bàn đang trống — Mã QR chỉ cho xem thực đơn (0 PIN).'
+                                  : 'Bàn đang trống — sẵn sàng đón khách.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 13.5, color: FoodBeerColors.muted),
+                              style: const TextStyle(fontSize: 13.5, color: FoodBeerColors.muted),
                             ),
                             const SizedBox(height: 14),
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton.icon(
                                 onPressed: _openTable,
-                                icon: const Icon(Icons.qr_code_2_rounded),
-                                label: const Text('Mở phiên bàn & Kích hoạt QR'),
+                                icon: Icon(widget.canManageTables
+                                    ? Icons.qr_code_2_rounded
+                                    : Icons.table_restaurant_rounded),
+                                label: const Text('Mở phiên bàn & Đón khách'),
                                 style: FilledButton.styleFrom(
                                   backgroundColor: FoodBeerColors.espresso,
                                   foregroundColor: Colors.white,

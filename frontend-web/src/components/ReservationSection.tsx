@@ -1016,7 +1016,7 @@ export default function ReservationSection({
                       <div className="flex min-w-0 flex-1 flex-col justify-between">
                         <div>
                           <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#DC531F]">
-                            {item.station === 'BAR' ? '🍺 Quầy Bar' : '🔥 Bếp nóng'}
+                            {item.category}
                           </div>
                           <div className="mt-0.5 line-clamp-1 text-sm font-extrabold text-[#231914]">
                             {item.name}

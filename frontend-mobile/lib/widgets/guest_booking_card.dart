@@ -350,9 +350,7 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    m['station'] == 'BAR'
-                                        ? '🍺 QUẦY BAR'
-                                        : '🔥 BẾP NÓNG',
+                                    (m['category'] ?? '').toString().toUpperCase(),
                                     style: const TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w800,

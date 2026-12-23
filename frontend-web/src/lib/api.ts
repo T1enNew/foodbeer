@@ -132,7 +132,7 @@ export const STATUS_LABELS: Record<string, { label: string; color: string }> = {
     color: 'bg-orange-100 text-orange-800 border-orange-300',
   },
   SENT_TO_KITCHEN: {
-    label: 'Đã gửi Bếp/Bar',
+    label: 'Đã gửi Bếp',
     color: 'bg-sky-100 text-sky-800 border-sky-300',
   },
   PREPARING: {

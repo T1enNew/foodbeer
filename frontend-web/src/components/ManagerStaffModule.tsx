@@ -218,7 +218,7 @@ export default function ManagerStaffModule({
 
         <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
           <div className="flex items-center justify-between text-xs font-semibold text-[#746358]">
-            <span>Bếp &amp; Quầy Bar (KDS)</span>
+            <span>Khu Bếp (KDS)</span>
             <ChefHat className="h-4 w-4 text-amber-600" />
           </div>
           <div className="mt-2 text-right font-display text-3xl font-extrabold tabular-nums text-[#DC531F]">
@@ -245,7 +245,7 @@ export default function ManagerStaffModule({
             {[
               { id: 'ALL', label: `Tất cả (${subordinateStaff.length})` },
               { id: 'STAFF', label: `Phục vụ (${staffCount})` },
-              { id: 'KDS', label: `Bếp/Bar (${kdsCount})` },
+              { id: 'KDS', label: `Khu Bếp (${kdsCount})` },
               ...(actorRole === 'ADMIN'
                 ? [
                     {
@@ -342,7 +342,7 @@ export default function ManagerStaffModule({
                         }`}
                       >
                         {isKds
-                          ? 'Bếp & Bar (KDS)'
+                          ? 'Khu Bếp (KDS)'
                           : isMgr
                           ? 'Quản lý ca'
                           : 'Phục vụ / Thu ngân'}
@@ -494,8 +494,8 @@ export default function ManagerStaffModule({
                     },
                     {
                       id: 'KDS' as const,
-                      title: 'Bếp & Quầy Bar',
-                      desc: 'Màn hình KDS, in phiếu 80mm',
+                      title: 'Khu Bếp (KDS)',
+                      desc: 'Màn hình chế biến, in phiếu 80mm',
                     },
                     ...(actorRole === 'ADMIN'
                       ? [

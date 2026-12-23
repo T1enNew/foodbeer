@@ -112,7 +112,7 @@ export class TablesController {
   @Post(':id/print-qr')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   printQr(@Param('id') id: string, @Body() body: { originUrl?: string }, @Req() req: any) {
     return this.tablesService.dispatchQrPrintTicket(id, req.user, body?.originUrl);
   }

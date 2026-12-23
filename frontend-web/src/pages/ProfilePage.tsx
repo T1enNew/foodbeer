@@ -55,12 +55,12 @@ const ROLE_META: Record<string, { label: string; workspaceLabel: string; perms: 
     ],
   },
   KDS: {
-    label: 'Bếp & Quầy Bar (KDS)',
-    workspaceLabel: 'Màn hình Bếp KDS',
+    label: 'Nhân viên Bếp (KDS)',
+    workspaceLabel: 'Màn hình Khu Bếp',
     perms: [
-      'Theo dõi hàng đợi chế biến Bếp nóng / Quầy Bar Realtime',
+      'Theo dõi hàng đợi chế biến Khu Bếp Realtime',
       'Cập nhật tiến độ món (Đang làm → Sẵn sàng → Đã lên bàn)',
-      'Xem & in phiếu nhiệt ảo khổ 80mm',
+      'Báo hết món nhanh, xem lịch sử làm món & in phiếu nhiệt 80mm',
     ],
   },
 };

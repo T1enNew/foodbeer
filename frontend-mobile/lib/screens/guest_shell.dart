@@ -235,27 +235,18 @@ class _GuestShellState extends State<GuestShell> {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                         decoration: BoxDecoration(
-                          color: FoodBeerColors.cream,
+                          color: FoodBeerColors.terracottaSoft,
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
-                          dish['station'] == 'BAR' ? '🍺 Quầy Bar' : '🔥 Bếp nóng',
+                          (dish['category'] ?? '').toString(),
                           style: const TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: FoodBeerColors.espresso,
+                            color: FoodBeerColors.terracotta,
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        (dish['category'] ?? '').toString(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: FoodBeerColors.muted,
                         ),
                       ),
                     ],
@@ -332,9 +323,8 @@ class _GuestShellState extends State<GuestShell> {
   List<Map<String, dynamic>> get _signatureDishes {
     final all = _menu.cast<Map<String, dynamic>>();
     final picks = all.where((m) => m['requireConfirm'] == true).toList();
-    final food = all.where((m) => m['station'] == 'KITCHEN' && m['requireConfirm'] != true).toList();
-    final rest = all.where((m) => m['station'] == 'BAR' && m['requireConfirm'] != true).toList();
-    return [...picks, ...food, ...rest].take(4).toList();
+    final rest = all.where((m) => m['requireConfirm'] != true).toList();
+    return [...picks, ...rest].take(4).toList();
   }
 
   @override
@@ -1296,7 +1286,7 @@ class _GuestShellState extends State<GuestShell> {
                             Row(
                               children: [
                                 Text(
-                                  m['station'] == 'BAR' ? 'QUẦY BAR' : 'BẾP NÓNG',
+                                  (m['category'] ?? '').toString().toUpperCase(),
                                   style: const TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w800,

@@ -34,8 +34,9 @@ class CreateMenuItemDto {
   @Min(0)
   costCogs?: number;
 
+  @IsOptional()
   @IsEnum(Station)
-  station: Station;
+  station?: Station;
 
   @IsOptional()
   @IsBoolean()
@@ -118,7 +119,7 @@ export class MenuController {
   @Patch(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF, Role.KDS)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.KDS)
   updateItem(@Param('id') id: string, @Body() dto: UpdateMenuItemDto, @Req() req: any) {
     return this.menuService.updateItem(id, dto, req.user);
   }

@@ -341,7 +341,7 @@ export default function ManagerHrRosterModule({
               shiftName: preset.name,
               startTime: preset.start,
               endTime: preset.end,
-              note: u.role === 'KDS' ? 'Bếp nóng / Quầy Bar' : 'Khu Sân vườn',
+              note: u.role === 'KDS' ? 'Khu Bếp (KDS)' : 'Khu Sân vườn',
             };
           })
         : [
@@ -626,7 +626,7 @@ export default function ManagerHrRosterModule({
               },
               {
                 id: 'KDS',
-                label: `Bếp/Bar (${subordinateStaff.filter((u) => u.role === 'KDS').length})`,
+                label: `Khu Bếp (${subordinateStaff.filter((u) => u.role === 'KDS').length})`,
               },
               ...(actorRole === 'ADMIN'
                 ? [
@@ -873,7 +873,7 @@ export default function ManagerHrRosterModule({
                       <div className="min-w-0">
                         <div className="truncate font-extrabold text-[#231914]">{u.fullName}</div>
                         <div className="truncate text-[11px] text-[#746358]">
-                          {u.role === 'KDS' ? 'Bếp & Bar' : 'Phục vụ'} • @{u.username}
+                          {u.role === 'KDS' ? 'Khu Bếp' : 'Phục vụ'} • @{u.username}
                         </div>
                       </div>
                     </div>
@@ -965,7 +965,7 @@ export default function ManagerHrRosterModule({
                           : 'bg-[#FAF7F2] text-[#5E4E45]'
                       }`}
                     >
-                      {d === 'ALL' ? 'Tất cả' : d === 'STAFF' ? 'Phục vụ' : 'Bếp/Bar'}
+                      {d === 'ALL' ? 'Tất cả' : d === 'STAFF' ? 'Phục vụ' : 'Khu Bếp'}
                     </button>
                   ))}
                   {!editingId && (

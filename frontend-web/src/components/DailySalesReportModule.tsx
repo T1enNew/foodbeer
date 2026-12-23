@@ -7,14 +7,12 @@ import {
   Clock,
   Download,
   FileText,
-  Flame,
   QrCode,
   Receipt,
   RefreshCw,
   Search,
   TrendingUp,
   UtensilsCrossed,
-  Wine,
 } from 'lucide-react';
 import { apiFetch, formatVnd } from '@/lib/api';
 
@@ -142,7 +140,6 @@ export default function DailySalesReportModule({
 
   const [sectionTab, setSectionTab] = useState<'invoices' | 'items' | 'transactions'>('invoices');
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<'ALL' | 'PAID' | 'ACTIVE'>('ALL');
-  const [stationFilter, setStationFilter] = useState<'ALL' | 'KITCHEN' | 'BAR'>('ALL');
   const [methodFilter, setMethodFilter] = useState<'ALL' | 'CASH' | 'VIETQR' | 'DEPOSIT'>('ALL');
   const [search, setSearch] = useState('');
   const [expandedTxIds, setExpandedTxIds] = useState<Record<string, boolean>>({});
@@ -176,13 +173,12 @@ export default function DailySalesReportModule({
   const filteredItems = useMemo(() => {
     const list = data?.orderedItems || [];
     return list.filter((it) => {
-      if (stationFilter !== 'ALL' && it.station !== stationFilter) return false;
       if (search.trim()) {
         if (!it.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
       }
       return true;
     });
-  }, [data, stationFilter, search]);
+  }, [data, search]);
 
   const filteredInvoices = useMemo(() => {
     const list = data?.invoices || [];
@@ -237,7 +233,6 @@ export default function DailySalesReportModule({
     const itemsSheetRows = data.orderedItems.map((it, idx) => ({
       STT: idx + 1,
       'Tên món': it.name,
-      'Trạm': it.station === 'BAR' ? 'Quầy Bar' : 'Bếp nóng',
       'Đơn giá': it.unitPrice,
       'SL đã thu': it.paidQty,
       'SL đang phục vụ': it.servingQty,
@@ -564,30 +559,7 @@ export default function DailySalesReportModule({
                   </button>
                 ))}
               </div>
-            ) : sectionTab === 'items' ? (
-              <div className="flex gap-1">
-                {(
-                  [
-                    ['ALL', 'Tất cả'],
-                    ['KITCHEN', 'Bếp nóng'],
-                    ['BAR', 'Quầy Bar'],
-                  ] as const
-                ).map(([st, lb]) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setStationFilter(st)}
-                    className={`rounded-full px-3 py-1 text-[11.5px] font-bold transition ${
-                      stationFilter === st
-                        ? 'bg-[#DC531F] text-white'
-                        : 'bg-[#FAF7F2] text-[#5E4E45] hover:bg-[#EFE6DA]'
-                    }`}
-                  >
-                    {lb}
-                  </button>
-                ))}
-              </div>
-            ) : (
+            ) : sectionTab === 'items' ? null : (
               <div className="flex gap-1">
                 {(
                   [
@@ -850,7 +822,6 @@ export default function DailySalesReportModule({
                   <tr>
                     <th className="px-4 py-3">#</th>
                     <th className="px-4 py-3">Món ăn / Đồ uống</th>
-                    <th className="px-4 py-3">Trạm</th>
                     <th className="px-4 py-3 text-right">Đơn giá</th>
                     <th className="px-4 py-3 text-right">Đã thu</th>
                     <th className="px-4 py-3 text-right">Đang ăn</th>
@@ -883,22 +854,6 @@ export default function DailySalesReportModule({
                             {it.revenueSharePct}%
                           </span>
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                            it.station === 'BAR'
-                              ? 'bg-amber-50 text-amber-800'
-                              : 'bg-[#FCECE4] text-[#DC531F]'
-                          }`}
-                        >
-                          {it.station === 'BAR' ? (
-                            <Wine className="h-3 w-3" />
-                          ) : (
-                            <Flame className="h-3 w-3" />
-                          )}
-                          {it.station === 'BAR' ? 'Bar' : 'Bếp'}
-                        </span>
                       </td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#5E4E45]">
                         {formatVnd(it.unitPrice)}

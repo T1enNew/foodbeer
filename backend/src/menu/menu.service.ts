@@ -12,7 +12,7 @@ export interface CreateMenuItemInput {
   unit?: string;
   price: number;
   costCogs?: number;
-  station: Station;
+  station?: Station;
   isAvailable?: boolean;
   requireConfirm?: boolean;
 }
@@ -87,7 +87,7 @@ export class MenuService {
         unit: data.unit?.trim() || 'Phần',
         price: data.price,
         costCogs: cogsValue,
-        station: data.station,
+        station: data.station ?? Station.KITCHEN,
         isAvailable: data.isAvailable ?? true,
         requireConfirm: data.requireConfirm ?? false,
       },

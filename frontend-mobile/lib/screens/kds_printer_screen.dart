@@ -30,7 +30,7 @@ class KdsPrinterScreen extends StatefulWidget {
 class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
   // null = KDS Hub; 'kds' | 'printer'
   String? _activeModule;
-  String _stationFilter = 'ALL'; // ALL | KITCHEN | BAR
+  String _statusFilter = 'ALL'; // ALL | SENT_TO_KITCHEN | PREPARING | READY
   List<dynamic> _kdsItems = [];
   List<dynamic> _printJobs = [];
   List<dynamic> _serverNotifications = [];
@@ -144,25 +144,16 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
   @override
   Widget build(BuildContext context) {
     final fullName = (widget.user['fullName'] ?? widget.user['username'] ?? '').toString();
-    final kitchenCount = _kdsItems
-        .where((x) =>
-            x['status'] != 'SERVED' &&
-            (x['station'] ?? x['menuItem']?['station'] ?? 'KITCHEN') == 'KITCHEN')
-        .length;
-    final barCount = _kdsItems
-        .where((x) =>
-            x['status'] != 'SERVED' &&
-            (x['station'] ?? x['menuItem']?['station'] ?? 'KITCHEN') == 'BAR')
-        .length;
+    final activeKds = _kdsItems.where((x) => x['status'] != 'SERVED').toList();
 
     final bottomNav = WebBottomNavBar(
       currentIndex: _activeModule == 'printer'
-          ? 3
+          ? 2
           : _activeModule == 'kds'
-              ? (_stationFilter == 'BAR' ? 2 : 1)
+              ? 1
               : 0,
       onTap: (idx) {
-        if (idx == 4) {
+        if (idx == 3) {
           _openProfile();
           return;
         }
@@ -170,12 +161,8 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
           if (idx == 0) {
             _activeModule = null;
           } else if (idx == 1) {
-            _stationFilter = 'KITCHEN';
             _activeModule = 'kds';
           } else if (idx == 2) {
-            _stationFilter = 'BAR';
-            _activeModule = 'kds';
-          } else if (idx == 3) {
             _activeModule = 'printer';
           }
         });
@@ -187,16 +174,10 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
           label: 'Tổng quan',
         ),
         WebNavItem(
-          icon: Icons.local_fire_department_outlined,
-          activeIcon: Icons.local_fire_department_rounded,
-          label: 'Bếp nóng',
-          badge: kitchenCount,
-        ),
-        WebNavItem(
-          icon: Icons.sports_bar_outlined,
-          activeIcon: Icons.sports_bar_rounded,
-          label: 'Quầy Bar',
-          badge: barCount,
+          icon: Icons.restaurant_outlined,
+          activeIcon: Icons.restaurant_rounded,
+          label: 'Khu Bếp',
+          badge: activeKds.length,
         ),
         WebNavItem(
           icon: Icons.print_outlined,
@@ -221,10 +202,10 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
         },
         child: Scaffold(
           appBar: ModuleSubAppBar(
-            title: isKds ? 'Hàng đợi Chế biến' : 'Máy in nhiệt ảo 80mm',
+            title: isKds ? 'Hàng đợi Khu Bếp' : 'Máy in nhiệt ảo 80mm',
             subtitle: isKds
                 ? 'Cập nhật tiến độ món Realtime'
-                : 'Xem & in phiếu bếp/bar/tạm tính không cần máy in',
+                : 'Xem & in phiếu bếp / tạm tính không cần máy in',
             onBack: () => setState(() => _activeModule = null),
             onRefresh: _refresh,
           ),
@@ -235,14 +216,12 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
     }
 
     // MÀN HÌNH CHÍNH: KDS BRIEFING DASHBOARD + HÀNG ĐỢI CHẾ BIẾN ƯU TIÊN
-    final activeKds = _kdsItems.where((x) => x['status'] != 'SERVED').toList();
     final queuedItems =
         activeKds.where((x) => x['status'] == 'SENT_TO_KITCHEN').toList();
     final prepItems =
         activeKds.where((x) => x['status'] == 'PREPARING').toList();
     final readyItems = activeKds.where((x) => x['status'] == 'READY').toList();
     final totalActive = activeKds.length;
-    final kitchenRatio = totalActive > 0 ? kitchenCount / totalActive : 0.5;
 
     final notifications = <AppNotificationItem>[
       ..._serverNotifications.map((raw) {
@@ -270,24 +249,20 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
         );
       }),
       ...queuedItems.take(5).map((item) {
-        final st = (item['station'] ?? item['menuItem']?['station'] ?? 'KITCHEN').toString();
         final tableName =
             (item['batch']?['order']?['session']?['table']?['name'] ?? 'Bàn').toString();
         return AppNotificationItem(
           id: 'kds-${item['id']}',
           title: 'Món mới: ${item['qty']}x ${item['itemNameSnapshot']}',
           message:
-              '$tableName • ${st == 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}${(item['note'] ?? '').toString().isNotEmpty ? ' • Ghi chú: ${item['note']}' : ''}',
+              '$tableName${(item['note'] ?? '').toString().isNotEmpty ? ' • Ghi chú: ${item['note']}' : ''}',
           category: 'urgent',
           timeLabel: 'Chờ chế biến',
-          icon: st == 'BAR'
-              ? Icons.sports_bar_rounded
-              : Icons.local_fire_department_rounded,
-          accentColor:
-              st == 'BAR' ? FoodBeerColors.amber : FoodBeerColors.terracotta,
+          icon: Icons.restaurant_rounded,
+          accentColor: FoodBeerColors.terracotta,
           actionLabel: 'Làm ngay',
           onTap: () => setState(() {
-            _stationFilter = st == 'BAR' ? 'BAR' : 'KITCHEN';
+            _statusFilter = 'SENT_TO_KITCHEN';
             _activeModule = 'kds';
           }),
         );
@@ -295,7 +270,7 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
       ..._printJobs.take(3).map((job) => AppNotificationItem(
             id: 'prt-${job['id']}',
             title: (job['title'] ?? 'Phiếu in 80mm').toString(),
-            message: 'Trạm ${job['station'] ?? 'KITCHEN'} • Loại ${job['type'] ?? ''}',
+            message: 'Loại ${job['type'] ?? ''}',
             category: 'system',
             timeLabel: 'Máy in 80mm',
             icon: Icons.print_rounded,
@@ -312,7 +287,7 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => NotificationsScreen(
-            roleLabel: 'KDS BẾP/BAR',
+            roleLabel: 'KHU BẾP (KDS)',
             items: notifications,
             onMarkRead: (id) async {
               if (id.startsWith('srv-')) {
@@ -349,9 +324,9 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                 children: [
-                  // 1. Hero Briefing Bếp / Quầy Bar
+                  // 1. Hero Briefing Khu Bếp
                   RoleBriefingHero(
-                    badgeText: 'BẾP NÓNG & QUẦY BAR',
+                    badgeText: 'KHU BẾP (KDS)',
                     title: '${vietnameseGreeting()}, $fullName!',
                     subtitle: totalActive > 0
                         ? 'Hiện có ${queuedItems.length} món mới chờ làm • ${prepItems.length} món đang chế biến.'
@@ -360,72 +335,19 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
                     badgeAccent: const Color(0xFFFDE68A),
                     metrics: [
                       HubMetricItem(label: 'Chờ làm', value: '${queuedItems.length} món'),
-                      HubMetricItem(label: 'Đang nấu', value: '${prepItems.length} món'),
+                      HubMetricItem(label: 'Đang làm', value: '${prepItems.length} món'),
                       HubMetricItem(label: 'Sẵn sàng', value: '${readyItems.length} món'),
                     ],
                   ),
-                  const SizedBox(height: 16),
-
-                  // 2. Thanh tải Bếp nóng vs Quầy Bar
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: FoodBeerColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Phân bổ tải Bếp nóng / Quầy Bar',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: FoodBeerColors.espresso,
-                              ),
-                            ),
-                            Text(
-                              '$kitchenCount Bếp • $barCount Bar',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: FoodBeerColors.terracotta,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(99),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                flex: (kitchenRatio * 100).round().clamp(10, 90),
-                                child: Container(height: 8, color: FoodBeerColors.terracotta),
-                              ),
-                              Expanded(
-                                flex: ((1 - kitchenRatio) * 100).round().clamp(10, 90),
-                                child: Container(height: 8, color: const Color(0xFF0EA5E9)),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   const SizedBox(height: 18),
 
-                  // 3. Món cần chế biến ngay
+                  // 2. Món cần chế biến ngay
                   RoleSectionHeader(
                     title: 'Cần chế biến ngay',
                     badge: '$totalActive món',
                     actionLabel: 'Mở hàng đợi',
                     onAction: () => setState(() {
-                      _stationFilter = 'ALL';
+                      _statusFilter = 'ALL';
                       _activeModule = 'kds';
                     }),
                   ),
@@ -440,34 +362,28 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
                     )
                   else
                     ...activeKds.take(4).map((item) {
-                      final st =
-                          (item['station'] ?? item['menuItem']?['station'] ?? 'KITCHEN')
-                              .toString();
                       final tableName =
                           (item['batch']?['order']?['session']?['table']?['name'] ?? 'Bàn')
                               .toString();
+                      final batchNo = item['batch']?['batchNo'] ?? 1;
                       final status = (item['status'] ?? '').toString();
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: RoleTaskTile(
-                          icon: st == 'BAR'
-                              ? Icons.sports_bar_rounded
-                              : Icons.local_fire_department_rounded,
+                          icon: Icons.restaurant_rounded,
                           accentColor: status == 'READY'
                               ? FoodBeerColors.emerald
-                              : (st == 'BAR'
-                                  ? FoodBeerColors.amber
-                                  : FoodBeerColors.terracotta),
+                              : FoodBeerColors.terracotta,
                           title: '${item['qty']}x ${item['itemNameSnapshot']} ($tableName)',
                           subtitle:
-                              '${st == 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}${(item['note'] ?? '').toString().isNotEmpty ? ' • Note: ${item['note']}' : ''}',
+                              'Đợt #$batchNo${(item['note'] ?? '').toString().isNotEmpty ? ' • Note: ${item['note']}' : ''}',
                           trailingTag: status == 'SENT_TO_KITCHEN'
                               ? 'Chờ làm'
                               : status == 'PREPARING'
                                   ? 'Đang làm'
                                   : 'Sẵn sàng',
                           onTap: () => setState(() {
-                            _stationFilter = st == 'BAR' ? 'BAR' : 'KITCHEN';
+                            _statusFilter = 'ALL';
                             _activeModule = 'kds';
                           }),
                         ),
@@ -508,25 +424,14 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
                   const SizedBox(height: 14),
 
                   RoleIconGridPanel(
-                    title: 'KHU VỰC BẾP & MÁY IN',
+                    title: 'KHU BẾP & MÁY IN',
                     items: [
                       RoleModuleCard(
-                        icon: Icons.local_fire_department_rounded,
-                        title: 'Bếp nóng',
-                        badgeCount: kitchenCount,
+                        icon: Icons.restaurant_rounded,
+                        title: 'Hàng đợi Bếp',
+                        badgeCount: totalActive,
                         onTap: () => setState(() {
-                          _stationFilter = 'KITCHEN';
-                          _activeModule = 'kds';
-                        }),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.sports_bar_rounded,
-                        title: 'Quầy Bar',
-                        accentColor: FoodBeerColors.amber,
-                        iconBgColor: const Color(0xFFFFFBEB),
-                        badgeCount: barCount,
-                        onTap: () => setState(() {
-                          _stationFilter = 'BAR';
+                          _statusFilter = 'ALL';
                           _activeModule = 'kds';
                         }),
                       ),
@@ -549,8 +454,8 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
 
   Widget _buildKdsTab() {
     final filtered = _kdsItems.where((item) {
-      if (_stationFilter == 'ALL') return true;
-      return (item['station'] ?? item['menuItem']?['station'] ?? 'KITCHEN') == _stationFilter;
+      if (_statusFilter == 'ALL') return true;
+      return (item['status'] ?? 'SENT_TO_KITCHEN').toString() == _statusFilter;
     }).toList();
 
     return RefreshIndicator(
@@ -558,14 +463,19 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
-          Row(
-            children: [
-              _filterPill('ALL', 'Tất cả (${_kdsItems.length})'),
-              const SizedBox(width: 8),
-              _filterPill('KITCHEN', '🔥 Bếp nóng'),
-              const SizedBox(width: 8),
-              _filterPill('BAR', '🍺 Quầy Bar'),
-            ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _filterPill('ALL', 'Tất cả (${_kdsItems.length})'),
+                const SizedBox(width: 8),
+                _filterPill('SENT_TO_KITCHEN', 'Chờ làm'),
+                const SizedBox(width: 8),
+                _filterPill('PREPARING', 'Đang làm'),
+                const SizedBox(width: 8),
+                _filterPill('READY', 'Sẵn sàng'),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           if (filtered.isEmpty)
@@ -588,7 +498,7 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
               final status = (it['status'] ?? 'SENT_TO_KITCHEN').toString();
               final tableName =
                   it['batch']?['order']?['session']?['table']?['name']?.toString() ?? 'Bàn';
-              final station = (it['station'] ?? it['menuItem']?['station'] ?? 'KITCHEN').toString();
+              final batchNo = it['batch']?['batchNo'] ?? 1;
 
               String? nextStatus;
               String nextLabel = '';
@@ -643,7 +553,7 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              station == 'BAR' ? 'Quầy Bar' : 'Bếp nóng',
+                              'Đợt #$batchNo',
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -713,7 +623,7 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
   }
 
   Widget _filterPill(String code, String label) {
-    final active = _stationFilter == code;
+    final active = _statusFilter == code;
     return ChoiceChip(
       label: Text(label),
       selected: active,
@@ -725,7 +635,7 @@ class _KdsPrinterScreenState extends State<KdsPrinterScreen> {
         fontWeight: FontWeight.w700,
         color: active ? Colors.white : FoodBeerColors.muted,
       ),
-      onSelected: (_) => setState(() => _stationFilter = code),
+      onSelected: (_) => setState(() => _statusFilter = code),
     );
   }
 

@@ -888,49 +888,26 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       priorityFlag: boolean;
     }>,
   ) {
-    const kitchenItems = items.filter((i) => i.stationSnapshot === Station.KITCHEN);
-    const barItems = items.filter((i) => i.stationSnapshot === Station.BAR);
+    if (items.length === 0) return;
 
-    if (kitchenItems.length > 0) {
-      await this.printService.dispatch({
-        branchId,
-        orderId: order.id,
-        type: PrintJobType.KITCHEN_TICKET,
-        station: 'KITCHEN',
-        title: `PHIẾU BẾP NÓNG — ${tableName}`,
-        payload: {
-          tableName,
-          orderNumber: order.orderNumber,
-          printedAt: new Date().toISOString(),
-          items: kitchenItems.map((i) => ({
-            name: i.itemNameSnapshot,
-            qty: i.qty,
-            note: i.note || '',
-            priorityFlag: i.priorityFlag,
-          })),
-        },
-      });
-    }
-
-    if (barItems.length > 0) {
-      await this.printService.dispatch({
-        branchId,
-        orderId: order.id,
-        type: PrintJobType.BAR_TICKET,
-        station: 'BAR',
-        title: `PHIẾU QUẦY BAR — ${tableName}`,
-        payload: {
-          tableName,
-          orderNumber: order.orderNumber,
-          printedAt: new Date().toISOString(),
-          items: barItems.map((i) => ({
-            name: i.itemNameSnapshot,
-            qty: i.qty,
-            note: i.note || '',
-            priorityFlag: i.priorityFlag,
-          })),
-        },
-      });
-    }
+    // Gộp tất cả món trong đợt vào 1 phiếu bếp duy nhất cho gọn
+    await this.printService.dispatch({
+      branchId,
+      orderId: order.id,
+      type: PrintJobType.KITCHEN_TICKET,
+      station: 'KITCHEN',
+      title: `PHIẾU BẾP — ${tableName}`,
+      payload: {
+        tableName,
+        orderNumber: order.orderNumber,
+        printedAt: new Date().toISOString(),
+        items: items.map((i) => ({
+          name: i.itemNameSnapshot,
+          qty: i.qty,
+          note: i.note || '',
+          priorityFlag: i.priorityFlag,
+        })),
+      },
+    });
   }
 }

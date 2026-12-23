@@ -25,7 +25,6 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
   String _range = 'today'; // today | 7d | 30d | all
   String? _pickedDateIso;
   int _sectionTab = 0; // 0: Món khách đã gọi, 1: Lịch sử giao dịch
-  String _stationFilter = 'ALL'; // ALL | KITCHEN | BAR
   String _methodFilter = 'ALL'; // ALL | CASH | VIETQR | DEPOSIT
   String _search = '';
 
@@ -137,10 +136,6 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
     final marginPct = (summary['marginPercent'] ?? 0) as num;
 
     final filteredItems = orderedItems.where((it) {
-      if (_stationFilter != 'ALL' &&
-          (it['station'] ?? '').toString() != _stationFilter) {
-        return false;
-      }
       if (_search.trim().isNotEmpty) {
         final name = (it['name'] ?? '').toString().toLowerCase();
         if (!name.contains(_search.trim().toLowerCase())) return false;
@@ -469,31 +464,24 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
                   ),
                 ),
 
-                const SizedBox(height: 8),
-
-                SizedBox(
-                  height: 32,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: _sectionTab == 0
-                        ? [
-                            _subFilterChip('ALL', 'Tất cả', isStation: true),
-                            const SizedBox(width: 6),
-                            _subFilterChip('KITCHEN', 'Bếp nóng', isStation: true),
-                            const SizedBox(width: 6),
-                            _subFilterChip('BAR', 'Quầy Bar', isStation: true),
-                          ]
-                        : [
-                            _subFilterChip('ALL', 'Tất cả', isStation: false),
-                            const SizedBox(width: 6),
-                            _subFilterChip('CASH', 'Tiền mặt', isStation: false),
-                            const SizedBox(width: 6),
-                            _subFilterChip('VIETQR', 'VietQR', isStation: false),
-                            const SizedBox(width: 6),
-                            _subFilterChip('DEPOSIT', 'Cọc bàn', isStation: false),
-                          ],
+                if (_sectionTab != 0) ...[
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 32,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _subFilterChip('ALL', 'Tất cả'),
+                        const SizedBox(width: 6),
+                        _subFilterChip('CASH', 'Tiền mặt'),
+                        const SizedBox(width: 6),
+                        _subFilterChip('VIETQR', 'VietQR'),
+                        const SizedBox(width: 6),
+                        _subFilterChip('DEPOSIT', 'Cọc bàn'),
+                      ],
+                    ),
                   ),
-                ),
+                ],
 
                 const SizedBox(height: 10),
 
@@ -511,7 +499,6 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
                       child: Column(
                         children: List.generate(filteredItems.length, (i) {
                           final it = filteredItems[i];
-                          final isBar = it['station'] == 'BAR';
                           final rev = (it['revenue'] ?? 0) as num;
                           final share = (it['revenueSharePct'] ?? 0) as num;
                           return Container(
@@ -534,20 +521,16 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
                                   width: 28,
                                   height: 28,
                                   decoration: BoxDecoration(
-                                    color: isBar
-                                        ? const Color(0xFFFFFBEB)
-                                        : FoodBeerColors.terracottaSoft,
+                                    color: FoodBeerColors.terracottaSoft,
                                     borderRadius: BorderRadius.circular(9),
                                   ),
                                   alignment: Alignment.center,
                                   child: Text(
                                     '${i + 1}',
-                                    style: TextStyle(
+                                    style: const TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w900,
-                                      color: isBar
-                                          ? FoodBeerColors.amber
-                                          : FoodBeerColors.terracotta,
+                                      color: FoodBeerColors.terracotta,
                                     ),
                                   ),
                                 ),
@@ -568,7 +551,7 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${isBar ? 'Bar' : 'Bếp'} • SL: ${it['totalQty']} (đã thu ${it['paidQty']}, đang ăn ${it['servingQty']}) • $share%',
+                                        'SL: ${it['totalQty']} (đã thu ${it['paidQty']}, đang ăn ${it['servingQty']}) • $share%',
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: FoodBeerColors.muted,
@@ -944,15 +927,11 @@ class _DailySalesReportViewState extends State<DailySalesReportView> {
     );
   }
 
-  Widget _subFilterChip(String key, String label, {required bool isStation}) {
-    final active = isStation ? _stationFilter == key : _methodFilter == key;
+  Widget _subFilterChip(String key, String label) {
+    final active = _methodFilter == key;
     return InkWell(
       onTap: () => setState(() {
-        if (isStation) {
-          _stationFilter = key;
-        } else {
-          _methodFilter = key;
-        }
+        _methodFilter = key;
       }),
       borderRadius: BorderRadius.circular(99),
       child: Container(

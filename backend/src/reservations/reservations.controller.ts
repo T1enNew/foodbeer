@@ -169,11 +169,11 @@ export class ReservationsController {
     return this.reservationsService.listAll();
   }
 
-  // Internal — Cập nhật trạng thái Check-in / Xác nhận / Hủy
+  // Internal — Cập nhật trạng thái / Hủy (chỉ Quản lý / Admin)
   @Patch(':id/status')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   updateStatus(
     @Param('id') id: string,
     @Body() dto: UpdateReservationStatusDto,
@@ -182,11 +182,11 @@ export class ReservationsController {
     return this.reservationsService.updateStatusByStaff(id, dto.status, req.user, dto.reason);
   }
 
-  // Internal — Xếp khách đặt bàn vào bàn cụ thể để giữ chỗ + tùy chọn gán nhân viên phụ trách
+  // Internal — Xếp khách đặt bàn vào bàn cụ thể & phân công nhân viên (chỉ Quản lý / Admin)
   @Patch(':id/assign-table')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   assignTable(
     @Param('id') id: string,
     @Body() dto: AssignReservationTableDto,
@@ -213,11 +213,11 @@ export class ReservationsController {
     return this.reservationsService.checkInReservation(id, dto?.tableId, req.user);
   }
 
-  // Internal — Gia hạn giữ bàn (+15p / +30p) khi khách gọi báo đến trễ
+  // Internal — Gia hạn giữ bàn (+15p / +30p) (chỉ Quản lý / Admin)
   @Patch(':id/extend-hold')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   extendHold(
     @Param('id') id: string,
     @Body() dto: ExtendHoldDto,
@@ -226,11 +226,11 @@ export class ReservationsController {
     return this.reservationsService.extendHold(id, dto.minutes, req.user);
   }
 
-  // Internal — Nhả bàn vật lý nhưng bảo lưu đơn & tiền cọc (khi khách đến muộn hẳn)
+  // Internal — Nhả bàn vật lý nhưng bảo lưu đơn & tiền cọc (chỉ Quản lý / Admin)
   @Post(':id/release-table')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   releaseTable(
     @Param('id') id: string,
     @Body() dto: ReleaseTableDto,

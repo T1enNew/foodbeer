@@ -34,7 +34,7 @@ class StaffWorkspaceScreen extends StatefulWidget {
 }
 
 class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
-  // null = Dashboard Hub; 'floor' | 'reservations' | 'alerts' | 'shifts'
+  // null = Dashboard Hub; 'floor' | 'reservations' | 'alerts' | 'menu' | 'shifts'
   String? _activeModule;
   List<dynamic> _tables = [];
   List<dynamic> _menu = [];
@@ -43,6 +43,9 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
   List<dynamic> _mySchedules = [];
   List<dynamic> _serverNotifications = [];
   bool _loading = true;
+  String? _busyScheduleId;
+  String _menuSearch = '';
+  String _menuCategory = 'ALL';
   Timer? _poller;
   Timer? _rtDebounce;
   StreamSubscription<RealtimeEvent>? _rtSub;
@@ -159,7 +162,7 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
   Future<void> _confirmHighValue(String itemId) async {
     try {
       await widget.api.post('/orders/items/$itemId/confirm');
-      _snack('Đã xác nhận món giá cao & chuyển xuống Bếp/Bar!');
+      _snack('Đã xác nhận món giá cao & chuyển xuống Bếp!');
       _refresh();
     } catch (e) {
       _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -172,6 +175,23 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
       _refresh();
     } catch (e) {
       _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
+  }
+
+  Future<void> _updateSelfShiftStatus(String scheduleId, String nextStatus) async {
+    setState(() => _busyScheduleId = scheduleId);
+    try {
+      await widget.api.patch('/admin/schedules/$scheduleId/self-status', {
+        'status': nextStatus,
+      });
+      _snack(nextStatus == 'CHECKED_IN'
+          ? 'Đã chấm công Vào ca thành công!'
+          : 'Đã ghi nhận Kết ca làm việc!');
+      await _refresh(silent: true);
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _busyScheduleId = null);
     }
   }
 
@@ -273,8 +293,9 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
     if (_activeModule != null) {
       final titles = <String, List<String>>{
         'floor': ['Sơ đồ Bàn phục vụ', 'Mở bàn, Order hộ, Tạm tính & Thu tiền'],
-        'reservations': ['Lịch Đặt bàn', 'Check-in khách đến & xem món đặt trước'],
+        'reservations': ['Lịch đón khách đặt bàn', 'Check-in khách đến & xem món đặt trước'],
         'alerts': ['Xác nhận & Gọi hỗ trợ', 'Duyệt món giá cao & yêu cầu từ bàn'],
+        'menu': ['Thực đơn quán', 'Tra cứu giá bán & tình trạng món hiện tại (chỉ xem)'],
         'shifts': ['Lịch ca của tôi', 'Ca trực được Quản lý phân công'],
       };
       final meta = titles[_activeModule] ?? ['Phục vụ', ''];
@@ -296,6 +317,7 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
               : _activeModule == 'reservations'
                   ? ManagerReservationsView(
                       api: widget.api,
+                      isManager: false,
                       reservations: _reservations,
                       tables: _tables,
                       onRefresh: () => _refresh(),
@@ -303,7 +325,9 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                     )
                   : _activeModule == 'alerts'
                       ? _buildAlertsTab(pendingConfirm)
-                      : _buildMyShiftTab(),
+                      : _activeModule == 'menu'
+                          ? _buildReadOnlyMenuTab()
+                          : _buildMyShiftTab(),
           bottomNavigationBar: bottomNav,
         ),
       );
@@ -656,12 +680,19 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                           ),
                           RoleModuleCard(
                             icon: Icons.event_available_rounded,
-                            title: 'Đặt bàn',
+                            title: 'Đón khách',
                             accentColor: FoodBeerColors.emerald,
                             iconBgColor: const Color(0xFFECFDF5),
                             badgeCount: activeResCount,
                             onTap: () =>
                                 setState(() => _activeModule = 'reservations'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.restaurant_menu_rounded,
+                            title: 'Thực đơn',
+                            accentColor: FoodBeerColors.terracotta,
+                            iconBgColor: FoodBeerColors.terracottaSoft,
+                            onTap: () => setState(() => _activeModule = 'menu'),
                           ),
                           RoleModuleCard(
                             icon: Icons.calendar_month_rounded,
@@ -845,7 +876,203 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
     );
   }
 
+  Widget _buildReadOnlyMenuTab() {
+    final categories = <String>{};
+    for (final raw in _menu) {
+      final cat = (raw['category'] ?? '').toString().trim();
+      if (cat.isNotEmpty) categories.add(cat);
+    }
+    final sortedCats = categories.toList()..sort();
+
+    final q = _menuSearch.trim().toLowerCase();
+    final filtered = _menu.where((raw) {
+      if (_menuCategory != 'ALL' && (raw['category'] ?? '').toString() != _menuCategory) {
+        return false;
+      }
+      if (q.isNotEmpty) {
+        final name = (raw['name'] ?? '').toString().toLowerCase();
+        final cat = (raw['category'] ?? '').toString().toLowerCase();
+        if (!name.contains(q) && !cat.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
+        children: [
+          TextField(
+            onChanged: (v) => setState(() => _menuSearch = v),
+            decoration: const InputDecoration(
+              hintText: 'Tìm nhanh tên món ăn, bia, danh mục...',
+              prefixIcon: Icon(Icons.search_rounded, size: 20),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 36,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _menuCatChip('ALL', 'Tất cả (${_menu.length})'),
+                ...sortedCats.map((c) => Padding(
+                      padding: const EdgeInsets.only(left: 6),
+                      child: _menuCatChip(c, c),
+                    )),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (filtered.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: FoodBeerColors.border),
+              ),
+              child: const Text(
+                'Không tìm thấy món nào phù hợp.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: FoodBeerColors.muted, fontSize: 13.5),
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: FoodBeerColors.border),
+              ),
+              child: Column(
+                children: [
+                  for (int i = 0; i < filtered.length; i++) ...[
+                    if (i > 0)
+                      const Divider(height: 1, color: FoodBeerColors.borderSoft),
+                    Builder(
+                      builder: (_) {
+                        final m = filtered[i] as Map<String, dynamic>;
+                        final avail = m['isAvailable'] != false;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 11),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      (m['name'] ?? '').toString(),
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                        color: avail
+                                            ? FoodBeerColors.espresso
+                                            : FoodBeerColors.muted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${m['category'] ?? 'Món ăn'} • ${formatVnd((m['price'] ?? 0) as num)} / ${m['unit'] ?? 'Phần'}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: FoodBeerColors.terracotta,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: avail
+                                      ? const Color(0xFFECFDF5)
+                                      : const Color(0xFFFFF1F2),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  avail ? 'Đang bán' : 'Tạm hết',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: avail
+                                        ? FoodBeerColors.emerald
+                                        : FoodBeerColors.rose,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuCatChip(String key, String label) {
+    final active = _menuCategory == key;
+    return InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: () => setState(() => _menuCategory = key),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? FoodBeerColors.espresso : Colors.white,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(
+            color: active ? FoodBeerColors.espresso : FoodBeerColors.border,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: active ? Colors.white : FoodBeerColors.espresso,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _shiftStatusLabel(String status) {
+    switch (status) {
+      case 'CHECKED_IN':
+        return 'Đang trong ca';
+      case 'COMPLETED':
+        return 'Đã kết ca';
+      case 'ABSENT':
+        return 'Vắng mặt';
+      default:
+        return 'Đã xếp lịch';
+    }
+  }
+
   Widget _buildMyShiftTab() {
+    final todayStr = todayIsoDate();
+    final sorted = List<Map<String, dynamic>>.from(
+      _mySchedules.map((e) => Map<String, dynamic>.from(e as Map)),
+    )..sort((a, b) {
+        final da = (a['workDate'] ?? '').toString();
+        final db = (b['workDate'] ?? '').toString();
+        final aToday = da == todayStr ? 0 : (da.compareTo(todayStr) > 0 ? 1 : 2);
+        final bToday = db == todayStr ? 0 : (db.compareTo(todayStr) > 0 ? 1 : 2);
+        if (aToday != bToday) return aToday.compareTo(bToday);
+        return da.compareTo(db);
+      });
+
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -861,11 +1088,11 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Lịch trực do Quản lý ca phân công cho tài khoản của bạn.',
+            'Đồng bộ trực tiếp với bảng xếp ca của Quản lý. Bạn có thể bấm Vào ca / Kết ca ngay khi trực.',
             style: TextStyle(fontSize: 13, color: FoodBeerColors.muted),
           ),
           const SizedBox(height: 14),
-          if (_mySchedules.isEmpty)
+          if (sorted.isEmpty)
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
@@ -880,58 +1107,157 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
               ),
             )
           else
-            ..._mySchedules.map((s) => Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: FoodBeerColors.border),
+            ...sorted.map((s) {
+              final id = (s['id'] ?? '').toString();
+              final workDate = (s['workDate'] ?? '').toString();
+              final isToday = workDate == todayStr;
+              final status = (s['status'] ?? 'SCHEDULED').toString();
+              final busy = _busyScheduleId == id;
+              final isCheckedIn = status == 'CHECKED_IN';
+              final isCompleted = status == 'COMPLETED';
+              final isAbsent = status == 'ABSENT';
+
+              final badgeBg = isCheckedIn
+                  ? const Color(0xFFECFDF5)
+                  : isCompleted
+                      ? const Color(0xFFF0F9FF)
+                      : isAbsent
+                          ? const Color(0xFFFFF1F2)
+                          : FoodBeerColors.cream;
+              final badgeFg = isCheckedIn
+                  ? FoodBeerColors.emerald
+                  : isCompleted
+                      ? const Color(0xFF0369A1)
+                      : isAbsent
+                          ? FoodBeerColors.rose
+                          : FoodBeerColors.muted;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isToday ? const Color(0xFFFFF8F3) : Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: isToday
+                        ? FoodBeerColors.terracotta.withValues(alpha: 0.5)
+                        : FoodBeerColors.border,
+                    width: isToday ? 1.4 : 1,
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${s['shiftName']} • ${s['workDate']}',
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w800,
-                                color: FoodBeerColors.espresso,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  if (isToday) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: FoodBeerColors.terracotta,
+                                        borderRadius: BorderRadius.circular(99),
+                                      ),
+                                      child: const Text(
+                                        'HÔM NAY',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      '${s['shiftName']} • $workDate',
+                                      style: const TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: FoodBeerColors.espresso,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              '${s['startTime']} – ${s['endTime']}${s['note'] != null && s['note'].toString().isNotEmpty ? ' • ${s['note']}' : ''}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: FoodBeerColors.terracotta,
+                              const SizedBox(height: 4),
+                              Text(
+                                '${s['startTime']} – ${s['endTime']}${s['note'] != null && s['note'].toString().isNotEmpty ? ' • ${s['note']}' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: FoodBeerColors.terracotta,
+                                ),
                               ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            _shiftStatusLabel(status),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: badgeFg,
                             ),
-                          ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (isToday && status == 'SCHEDULED') ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => _updateSelfShiftStatus(id, 'CHECKED_IN'),
+                          icon: const Icon(Icons.login_rounded, size: 17),
+                          label: const Text('Vào ca làm việc'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: FoodBeerColors.emerald,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: FoodBeerColors.cream,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          (s['status'] ?? 'SCHEDULED').toString(),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: FoodBeerColors.muted,
+                    ] else if (isCheckedIn) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: busy
+                              ? null
+                              : () => _updateSelfShiftStatus(id, 'COMPLETED'),
+                          icon: const Icon(Icons.logout_rounded, size: 17),
+                          label: const Text('Kết ca làm việc'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: FoodBeerColors.espresso,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
                           ),
                         ),
                       ),
                     ],
-                  ),
-                )),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );

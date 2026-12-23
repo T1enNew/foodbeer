@@ -84,7 +84,7 @@ class _ManagerStaffViewState extends State<ManagerStaffView> {
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    'Tạo tài khoản nhân viên Phục vụ (STAFF) hoặc Bếp/Bar (KDS)',
+                    'Tạo tài khoản nhân viên Phục vụ (STAFF) hoặc Khu Bếp (KDS)',
                     style: TextStyle(fontSize: 12, color: FoodBeerColors.muted),
                   ),
                   if (error != null) ...[
@@ -159,7 +159,7 @@ class _ManagerStaffViewState extends State<ManagerStaffView> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: _roleChoice(
-                          label: 'Bếp & Quầy Bar',
+                          label: 'Khu Bếp (KDS)',
                           sub: 'KDS',
                           active: role == 'KDS',
                           onTap: () => setSheetState(() => role = 'KDS'),
@@ -344,7 +344,7 @@ class _ManagerStaffViewState extends State<ManagerStaffView> {
                 const SizedBox(width: 7),
                 _chip('STAFF', 'Phục vụ / Thu ngân ($staffCount)'),
                 const SizedBox(width: 7),
-                _chip('KDS', 'Bếp & Bar ($kdsCount)'),
+                _chip('KDS', 'Khu Bếp ($kdsCount)'),
               ],
             ),
           ),
@@ -415,7 +415,7 @@ class _ManagerStaffViewState extends State<ManagerStaffView> {
                             ),
                           ),
                           Text(
-                            '${role == 'KDS' ? 'Bếp & Bar (KDS)' : 'Phục vụ / Thu ngân'} • @${u['username']}',
+                            '${role == 'KDS' ? 'Khu Bếp (KDS)' : 'Phục vụ / Thu ngân'} • @${u['username']}',
                             style: const TextStyle(
                               fontSize: 11.5,
                               color: FoodBeerColors.muted,

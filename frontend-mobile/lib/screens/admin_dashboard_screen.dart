@@ -232,7 +232,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     items: const [
                       DropdownMenuItem(value: 'STAFF', child: Text('STAFF (Nhân viên phục vụ)')),
                       DropdownMenuItem(value: 'MANAGER', child: Text('MANAGER (Quản lý ca)')),
-                      DropdownMenuItem(value: 'KDS', child: Text('KDS (Bếp & Quầy Bar)')),
+                      DropdownMenuItem(value: 'KDS', child: Text('KDS (Khu Bếp)')),
                       DropdownMenuItem(value: 'ADMIN', child: Text('ADMIN (Chủ quán)')),
                     ],
                     onChanged: (v) {

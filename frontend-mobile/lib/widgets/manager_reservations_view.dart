@@ -8,6 +8,8 @@ import '../core/api_client.dart';
 ///   và Đặt bàn + Chọn món (viền Terracotta nổi bật có danh sách món, trạng thái cọc QR & số tiền còn thu)
 class ManagerReservationsView extends StatefulWidget {
   final ApiClient api;
+  /// Quản lý/Admin có đầy đủ quyền xếp bàn, gia hạn, nhả bàn, cọc, hủy; Nhân viên chỉ xem & check-in đón khách
+  final bool isManager;
   final List<dynamic> reservations;
   final List<dynamic> tables;
   final List<dynamic> staffUsers;
@@ -18,6 +20,7 @@ class ManagerReservationsView extends StatefulWidget {
   const ManagerReservationsView({
     super.key,
     required this.api,
+    this.isManager = true,
     required this.reservations,
     this.tables = const [],
     this.staffUsers = const [],
@@ -941,19 +944,30 @@ class _ManagerReservationsViewState extends State<ManagerReservationsView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
-          // 4 chỉ số thống kê gọn 2x2
-          Row(
-            children: [
-              Expanded(child: _kpiMini('Bàn thường', '$standardCount', FoodBeerColors.espresso)),
-              const SizedBox(width: 8),
-              Expanded(child: _kpiMini('Bàn + Món', '$preOrderCount', FoodBeerColors.terracotta)),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: _kpiMini('Cọc QR đã thu', formatVnd(paidDepositSum), FoodBeerColors.emerald),
-              ),
-            ],
-          ),
+          // Chỉ số thống kê: Quản lý thấy doanh thu cọc QR; Nhân viên thấy tổng lịch cần đón
+          if (widget.isManager)
+            Row(
+              children: [
+                Expanded(child: _kpiMini('Bàn thường', '$standardCount', FoodBeerColors.espresso)),
+                const SizedBox(width: 8),
+                Expanded(child: _kpiMini('Bàn + Món', '$preOrderCount', FoodBeerColors.terracotta)),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: _kpiMini('Cọc QR đã thu', formatVnd(paidDepositSum), FoodBeerColors.emerald),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: _kpiMini('Lịch sắp đến', '${active.length}', FoodBeerColors.espresso)),
+                const SizedBox(width: 8),
+                Expanded(child: _kpiMini('Bàn thường', '$standardCount', FoodBeerColors.espresso)),
+                const SizedBox(width: 8),
+                Expanded(child: _kpiMini('Bàn + Món', '$preOrderCount', FoodBeerColors.terracotta)),
+              ],
+            ),
 
           const SizedBox(height: 12),
 
@@ -988,12 +1002,16 @@ class _ManagerReservationsViewState extends State<ManagerReservationsView> {
                 _filterPill('STANDARD', '🪑 Bàn thường'),
                 const SizedBox(width: 6),
                 _filterPill('PRE_ORDER', '🍽️ Bàn + Món', accent: FoodBeerColors.terracotta),
-                const SizedBox(width: 6),
-                _filterPill('PENDING_DEPOSIT', '⏳ Chờ cọc'),
+                if (widget.isManager) ...[
+                  const SizedBox(width: 6),
+                  _filterPill('PENDING_DEPOSIT', '⏳ Chờ cọc'),
+                ],
                 const SizedBox(width: 6),
                 _filterPill('CONFIRMED', '✅ Đã xác nhận'),
-                const SizedBox(width: 6),
-                _filterPill('NO_SHOW', '🚫 Không đến'),
+                if (widget.isManager) ...[
+                  const SizedBox(width: 6),
+                  _filterPill('NO_SHOW', '🚫 Không đến'),
+                ],
               ],
             ),
           ),
@@ -1244,35 +1262,37 @@ class _ManagerReservationsViewState extends State<ManagerReservationsView> {
                   ],
                   if (isActive) ...[
                     const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: busy ? null : () => _openAssignTableSheet(r),
-                        icon: const Icon(Icons.table_restaurant_outlined, size: 16),
-                        label: Text(
-                          assignedTable != null
-                              ? 'Đổi bàn giữ chỗ (${assignedTable['name']})'
-                              : 'Xếp bàn giữ chỗ',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: assignedTable != null
-                              ? const Color(0xFF0369A1)
-                              : FoodBeerColors.terracotta,
-                          backgroundColor: assignedTable != null
-                              ? const Color(0xFFF0F9FF)
-                              : FoodBeerColors.terracottaSoft,
-                          side: BorderSide(
-                            color: assignedTable != null
-                                ? const Color(0xFFBAE6FD)
-                                : FoodBeerColors.terracotta.withValues(alpha: 0.4),
+                    if (widget.isManager) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: busy ? null : () => _openAssignTableSheet(r),
+                          icon: const Icon(Icons.table_restaurant_outlined, size: 16),
+                          label: Text(
+                            assignedTable != null
+                                ? 'Đổi bàn giữ chỗ (${assignedTable['name']})'
+                                : 'Xếp bàn giữ chỗ',
                           ),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: assignedTable != null
+                                ? const Color(0xFF0369A1)
+                                : FoodBeerColors.terracotta,
+                            backgroundColor: assignedTable != null
+                                ? const Color(0xFFF0F9FF)
+                                : FoodBeerColors.terracottaSoft,
+                            side: BorderSide(
+                              color: assignedTable != null
+                                  ? const Color(0xFFBAE6FD)
+                                  : FoodBeerColors.terracotta.withValues(alpha: 0.4),
+                            ),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
                         ),
                       ),
-                    ),
-                    _buildHoldControls(r, busy),
-                    const SizedBox(height: 8),
+                      _buildHoldControls(r, busy),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       children: [
                         Expanded(
@@ -1287,17 +1307,19 @@ class _ManagerReservationsViewState extends State<ManagerReservationsView> {
                             child: const Text('Khách đã đến'),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: busy ? null : () => _updateStatus(r, 'CANCELLED'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: FoodBeerColors.rose,
-                            side: const BorderSide(color: Color(0xFFFECDD3)),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
+                        if (widget.isManager) ...[
+                          const SizedBox(width: 8),
+                          OutlinedButton(
+                            onPressed: busy ? null : () => _updateStatus(r, 'CANCELLED'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FoodBeerColors.rose,
+                              side: const BorderSide(color: Color(0xFFFECDD3)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Hủy'),
                           ),
-                          child: const Text('Hủy'),
-                        ),
+                        ],
                       ],
                     ),
                   ],
@@ -1563,38 +1585,40 @@ class _ManagerReservationsViewState extends State<ManagerReservationsView> {
                   ),
                   if (isActive) ...[
                     const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: busy ? null : () => _openAssignTableSheet(r),
-                        icon: const Icon(Icons.table_restaurant_outlined, size: 16),
-                        label: Text(
-                          assignedTable != null
-                              ? 'Đổi bàn giữ chỗ (${assignedTable['name']})'
-                              : 'Xếp bàn giữ chỗ',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: assignedTable != null
-                              ? const Color(0xFF0369A1)
-                              : FoodBeerColors.terracotta,
-                          backgroundColor: assignedTable != null
-                              ? const Color(0xFFF0F9FF)
-                              : FoodBeerColors.terracottaSoft,
-                          side: BorderSide(
-                            color: assignedTable != null
-                                ? const Color(0xFFBAE6FD)
-                                : FoodBeerColors.terracotta.withValues(alpha: 0.4),
+                    if (widget.isManager) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: busy ? null : () => _openAssignTableSheet(r),
+                          icon: const Icon(Icons.table_restaurant_outlined, size: 16),
+                          label: Text(
+                            assignedTable != null
+                                ? 'Đổi bàn giữ chỗ (${assignedTable['name']})'
+                                : 'Xếp bàn giữ chỗ',
                           ),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: assignedTable != null
+                                ? const Color(0xFF0369A1)
+                                : FoodBeerColors.terracotta,
+                            backgroundColor: assignedTable != null
+                                ? const Color(0xFFF0F9FF)
+                                : FoodBeerColors.terracottaSoft,
+                            side: BorderSide(
+                              color: assignedTable != null
+                                  ? const Color(0xFFBAE6FD)
+                                  : FoodBeerColors.terracotta.withValues(alpha: 0.4),
+                            ),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12)),
+                          ),
                         ),
                       ),
-                    ),
-                    _buildHoldControls(r, busy),
-                    const SizedBox(height: 8),
+                      _buildHoldControls(r, busy),
+                      const SizedBox(height: 8),
+                    ],
                     Row(
                       children: [
-                        if (status == 'PENDING_DEPOSIT') ...[
+                        if (widget.isManager && status == 'PENDING_DEPOSIT') ...[
                           Expanded(
                             child: FilledButton(
                               onPressed: busy ? null : () => _confirmDeposit(r),
@@ -1621,17 +1645,19 @@ class _ManagerReservationsViewState extends State<ManagerReservationsView> {
                             child: const Text('Khách đã đến', style: TextStyle(fontSize: 12.5)),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        OutlinedButton(
-                          onPressed: busy ? null : () => _updateStatus(r, 'CANCELLED'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: FoodBeerColors.rose,
-                            side: const BorderSide(color: Color(0xFFFECDD3)),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
+                        if (widget.isManager) ...[
+                          const SizedBox(width: 6),
+                          OutlinedButton(
+                            onPressed: busy ? null : () => _updateStatus(r, 'CANCELLED'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: FoodBeerColors.rose,
+                              side: const BorderSide(color: Color(0xFFFECDD3)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                            ),
+                            child: const Text('Hủy', style: TextStyle(fontSize: 12.5)),
                           ),
-                          child: const Text('Hủy', style: TextStyle(fontSize: 12.5)),
-                        ),
+                        ],
                       ],
                     ),
                   ],

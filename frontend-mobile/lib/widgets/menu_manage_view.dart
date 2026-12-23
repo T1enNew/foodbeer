@@ -266,7 +266,7 @@ class _MenuManageViewState extends State<MenuManageView> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                '${item['station'] == 'BAR' ? 'Quầy Bar' : 'Bếp nóng'} • ${item['category']} • /${item['unit'] ?? 'Phần'}',
+                                '${item['category']} • /${item['unit'] ?? 'Phần'}',
                                 style: const TextStyle(fontSize: 12, color: FoodBeerColors.muted),
                               ),
                               const SizedBox(height: 6),
@@ -400,7 +400,6 @@ Future<bool?> showMenuItemFormSheet({
     text: initialItem?['costCogs'] != null ? formatNumber(initialItem!['costCogs'] as num) : '',
   );
   final descCtrl = TextEditingController(text: (initialItem?['description'] ?? '').toString());
-  String station = (initialItem?['station'] ?? 'KITCHEN').toString();
   bool requireConfirm = initialItem?['requireConfirm'] == true;
   bool isAvailable = initialItem == null ? true : initialItem['isAvailable'] == true;
 
@@ -443,7 +442,7 @@ Future<bool?> showMenuItemFormSheet({
                 'name': name,
                 'category': cat,
                 'unit': unitCtrl.text.trim().isEmpty ? 'Phần' : unitCtrl.text.trim(),
-                'station': station,
+                'station': 'KITCHEN',
                 'price': price,
                 'description': descCtrl.text.trim(),
                 'requireConfirm': requireConfirm,
@@ -558,36 +557,6 @@ Future<bool?> showMenuItemFormSheet({
                         onSelected: (_) => setSheetState(() => catCtrl.text = c),
                       );
                     }).toList(),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('🔥 Bếp nóng')),
-                          selected: station == 'KITCHEN',
-                          selectedColor: FoodBeerColors.espresso,
-                          labelStyle: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: station == 'KITCHEN' ? Colors.white : FoodBeerColors.espresso,
-                          ),
-                          onSelected: (_) => setSheetState(() => station = 'KITCHEN'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('🍺 Quầy Bar')),
-                          selected: station == 'BAR',
-                          selectedColor: FoodBeerColors.espresso,
-                          labelStyle: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: station == 'BAR' ? Colors.white : FoodBeerColors.espresso,
-                          ),
-                          onSelected: (_) => setSheetState(() => station = 'BAR'),
-                        ),
-                      ),
-                    ],
                   ),
                   const SizedBox(height: 12),
                   Row(

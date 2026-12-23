@@ -269,7 +269,7 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
         _undoDeadline = null;
         _undoSecondsLeft = 0;
       });
-      _snack('Đã chuyển đơn xuống Bếp/Bar ngay lập tức!');
+      _snack('Đã chuyển đơn xuống Bếp ngay lập tức!');
       if (_selectedQrToken != null) _loadPublicTable(_selectedQrToken!);
     } catch (e) {
       _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -1105,7 +1105,7 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                (m['station'] == 'BAR' ? 'QUẦY BAR' : 'BẾP NÓNG'),
+                                (m['category'] ?? '').toString().toUpperCase(),
                                 style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,

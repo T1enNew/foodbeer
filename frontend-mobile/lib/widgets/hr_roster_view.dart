@@ -372,7 +372,7 @@ class _HrRosterViewState extends State<HrRosterView> {
                     const SizedBox(width: 7),
                     _deptChip('STAFF', 'Phục vụ / Thu ngân ($staffCount)'),
                     const SizedBox(width: 7),
-                    _deptChip('KDS', 'Bếp & Bar ($kdsCount)'),
+                    _deptChip('KDS', 'Khu Bếp ($kdsCount)'),
                   ],
                 ),
               ),
@@ -719,7 +719,7 @@ class _HrRosterViewState extends State<HrRosterView> {
                                         ),
                                       ),
                                       Text(
-                                        '${role == 'KDS' ? 'Bếp & Bar (KDS)' : 'Phục vụ / Thu ngân'} • @${u['username']}',
+                                        '${role == 'KDS' ? 'Khu Bếp (KDS)' : 'Phục vụ / Thu ngân'} • @${u['username']}',
                                         style: const TextStyle(
                                           fontSize: 11.5,
                                           color: FoodBeerColors.muted,
@@ -1616,7 +1616,7 @@ Future<Set<String>?> _showSearchableStaffPicker({
                       for (final entry in const [
                         ['ALL', 'Tất cả'],
                         ['STAFF', 'Phục vụ'],
-                        ['KDS', 'Bếp/Bar'],
+                        ['KDS', 'Khu Bếp'],
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
@@ -1717,7 +1717,7 @@ Future<Set<String>?> _showSearchableStaffPicker({
                                       ),
                                     ),
                                     Text(
-                                      '${role == 'KDS' ? 'Bếp & Bar' : 'Phục vụ / Thu ngân'} • @${u['username']}',
+                                      '${role == 'KDS' ? 'Khu Bếp' : 'Phục vụ / Thu ngân'} • @${u['username']}',
                                       style: const TextStyle(
                                         fontSize: 11.5,
                                         color: FoodBeerColors.muted,

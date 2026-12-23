@@ -39,6 +39,8 @@ interface TableOption {
 
 interface Props {
   token: string;
+  /** Quản lý/Admin có đầy đủ quyền xếp bàn, gia hạn, nhả bàn, cọc, hủy; Nhân viên chỉ xem & check-in đón khách */
+  isManager?: boolean;
   reservations: any[];
   tables: TableOption[];
   staffList?: any[];
@@ -58,6 +60,7 @@ type FilterMode =
 
 export default function ManagerReservationsModule({
   token,
+  isManager = true,
   reservations,
   tables,
   staffList = [],
@@ -359,10 +362,16 @@ export default function ManagerReservationsModule({
 
   return (
     <div className="space-y-6">
-      {/* Thống kê nhanh 4 ô */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {/* Thống kê nhanh: Quản lý thấy thêm doanh thu cọc VietQR; Nhân viên chỉ thấy số lịch cần đón */}
+      <div
+        className={`grid grid-cols-2 gap-4 ${
+          isManager ? 'lg:grid-cols-4' : 'sm:grid-cols-3'
+        }`}
+      >
         <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5">
-          <div className="text-xs font-semibold text-[#746358]">Lịch đặt đang hiệu lực</div>
+          <div className="text-xs font-semibold text-[#746358]">
+            {isManager ? 'Lịch đặt đang hiệu lực' : 'Lịch khách sắp đến'}
+          </div>
           <div className="mt-2 text-right font-display text-3xl font-extrabold tabular-nums text-[#231914]">
             {stats.total}
           </div>
@@ -379,12 +388,14 @@ export default function ManagerReservationsModule({
             {stats.preOrderCount}
           </div>
         </div>
-        <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5">
-          <div className="text-xs font-bold text-emerald-800">Tiền cọc VietQR đã thu</div>
-          <div className="mt-2 text-right font-display text-2xl font-extrabold tabular-nums text-emerald-700">
-            {formatVnd(stats.paidDepositSum)}
+        {isManager && (
+          <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5">
+            <div className="text-xs font-bold text-emerald-800">Tiền cọc VietQR đã thu</div>
+            <div className="mt-2 text-right font-display text-2xl font-extrabold tabular-nums text-emerald-700">
+              {formatVnd(stats.paidDepositSum)}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Bộ lọc + tìm kiếm */}
@@ -402,9 +413,9 @@ export default function ManagerReservationsModule({
                   : []),
                 ['STANDARD', '🪑 Đặt bàn thường'],
                 ['PRE_ORDER', '🍽️ Đặt bàn + Chọn món'],
-                ['PENDING_DEPOSIT', '⏳ Chờ cọc QR'],
+                ...(isManager ? ([['PENDING_DEPOSIT', '⏳ Chờ cọc QR']] as [FilterMode, string][]) : []),
                 ['CONFIRMED', '✅ Đã xác nhận'],
-                ['NO_SHOW', '🚫 Không đến'],
+                ...(isManager ? ([['NO_SHOW', '🚫 Không đến']] as [FilterMode, string][]) : []),
               ] as [FilterMode, string][]
             ).map(([key, label]) => (
               <button
@@ -671,65 +682,69 @@ export default function ManagerReservationsModule({
                         r.status !== 'CHECKED_IN' &&
                         r.status !== 'NO_SHOW' && (
                           <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => {
-                                setAssignError(null);
-                                setShowAllZonesInPicker(false);
-                                setPickedTableId(r.assignedTableId || null);
-                                setPickedStaffId(r.assignedStaffId || null);
-                                setAssigningRes(r);
-                              }}
-                              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition disabled:opacity-50 ${
-                                r.assignedTable
-                                  ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
-                                  : 'border-[#DC531F] bg-[#FCECE4] text-[#DC531F] hover:bg-[#DC531F] hover:text-white'
-                              }`}
-                            >
-                              <MapPin className="h-3.5 w-3.5" />
-                              {r.assignedTable
-                                ? `Đổi bàn (${r.assignedTable.name})`
-                                : 'Xếp bàn giữ chỗ'}
-                            </button>
+                            {isManager && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => {
+                                    setAssignError(null);
+                                    setShowAllZonesInPicker(false);
+                                    setPickedTableId(r.assignedTableId || null);
+                                    setPickedStaffId(r.assignedStaffId || null);
+                                    setAssigningRes(r);
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition disabled:opacity-50 ${
+                                    r.assignedTable
+                                      ? 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                                      : 'border-[#DC531F] bg-[#FCECE4] text-[#DC531F] hover:bg-[#DC531F] hover:text-white'
+                                  }`}
+                                >
+                                  <MapPin className="h-3.5 w-3.5" />
+                                  {r.assignedTable
+                                    ? `Đổi bàn (${r.assignedTable.name})`
+                                    : 'Xếp bàn giữ chỗ'}
+                                </button>
 
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => extendHold(r, 15)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-                            >
-                              <Plus className="h-3.5 w-3.5" /> Gia hạn 15p
-                            </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => extendHold(r, 15)}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Gia hạn 15p
+                                </button>
 
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => extendHold(r, 30)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-                            >
-                              <Plus className="h-3.5 w-3.5" /> +30p
-                            </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => extendHold(r, 30)}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> +30p
+                                </button>
 
-                            {r.assignedTable && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() => releaseTableOnly(r)}
-                                className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" /> Nhả bàn (giữ cọc)
-                              </button>
-                            )}
+                                {r.assignedTable && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => releaseTableOnly(r)}
+                                    className="inline-flex items-center gap-1 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-50"
+                                  >
+                                    <RotateCcw className="h-3.5 w-3.5" /> Nhả bàn (giữ cọc)
+                                  </button>
+                                )}
 
-                            {isPreOrder && r.status === 'PENDING_DEPOSIT' && (
-                              <button
-                                disabled={isBusy}
-                                onClick={() => confirmDepositManual(r)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50"
-                              >
-                                <QrCode className="h-3.5 w-3.5" /> Xác nhận đã cọc
-                              </button>
+                                {isPreOrder && r.status === 'PENDING_DEPOSIT' && (
+                                  <button
+                                    disabled={isBusy}
+                                    onClick={() => confirmDepositManual(r)}
+                                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-xs font-bold text-white hover:bg-amber-600 disabled:opacity-50"
+                                  >
+                                    <QrCode className="h-3.5 w-3.5" /> Xác nhận đã cọc
+                                  </button>
+                                )}
+                              </>
                             )}
 
                             <button
@@ -740,22 +755,26 @@ export default function ManagerReservationsModule({
                               <CheckCircle2 className="h-3.5 w-3.5" /> Khách đã đến
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleClickNoShow(r)}
-                              className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-800 hover:text-white disabled:opacity-50"
-                            >
-                              <UserX className="h-3.5 w-3.5" /> Không đến
-                            </button>
+                            {isManager && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleClickNoShow(r)}
+                                  className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-800 hover:text-white disabled:opacity-50"
+                                >
+                                  <UserX className="h-3.5 w-3.5" /> Không đến
+                                </button>
 
-                            <button
-                              disabled={isBusy}
-                              onClick={() => updateStatus(r, 'CANCELLED')}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-600 hover:text-white disabled:opacity-50"
-                            >
-                              <XCircle className="h-3.5 w-3.5" /> Hủy
-                            </button>
+                                <button
+                                  disabled={isBusy}
+                                  onClick={() => updateStatus(r, 'CANCELLED')}
+                                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-600 hover:text-white disabled:opacity-50"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" /> Hủy
+                                </button>
+                              </>
+                            )}
                           </div>
                         )}
                     </div>

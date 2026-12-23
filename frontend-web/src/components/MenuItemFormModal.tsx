@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Flame, Loader2, Trash2, Upload, Wine, X } from 'lucide-react';
+import { Loader2, Trash2, Upload, X } from 'lucide-react';
 import { apiFetch, formatVnd, uploadImageFile } from '@/lib/api';
 import MoneyInput from './MoneyInput';
 
@@ -12,7 +12,7 @@ export interface EditableMenuItem {
   unit: string;
   price: number;
   costCogs?: number;
-  station: 'KITCHEN' | 'BAR';
+  station?: 'KITCHEN' | 'BAR';
   isAvailable: boolean;
   requireConfirm: boolean;
 }
@@ -55,7 +55,6 @@ export default function MenuItemFormModal({
   const [name, setName] = useState(initialItem?.name || '');
   const [category, setCategory] = useState(initialItem?.category || 'Món Nướng & Xào');
   const [unit, setUnit] = useState(initialItem?.unit || 'Đĩa');
-  const [station, setStation] = useState<'KITCHEN' | 'BAR'>(initialItem?.station || 'KITCHEN');
   const [price, setPrice] = useState<number>(initialItem?.price ?? 95000);
   const [costCogs, setCostCogs] = useState<number>(initialItem?.costCogs ?? 40000);
   const [imageUrl, setImageUrl] = useState(initialItem?.imageUrl || '');
@@ -113,7 +112,7 @@ export default function MenuItemFormModal({
         name: name.trim(),
         category: category.trim(),
         unit: unit.trim() || 'Phần',
-        station,
+        station: 'KITCHEN',
         price: priceNum,
         imageUrl: imageUrl.trim() || undefined,
         description: description.trim() || undefined,
@@ -324,10 +323,23 @@ export default function MenuItemFormModal({
                 </div>
               </div>
 
-              {/* Hàng 3: Nếu là Manager -> Giá bán (5/12) + Phân khu (7/12) cùng 1 hàng cực cân đối! */}
+              {/* Hàng 3: Giá bán (và Giá vốn COGS + Lãi gộp cho Admin) — bỏ hẳn phân khu */}
               {!showCogs ? (
-                <div className="grid grid-cols-12 gap-3">
-                  <div className="col-span-5">
+                <div>
+                  <label className="font-semibold text-[#5E4E45]">Giá bán *</label>
+                  <div className="mt-1.5">
+                    <MoneyInput
+                      required
+                      value={price}
+                      onChange={setPrice}
+                      suffix="đ"
+                      className="py-2.5 text-base text-[#DC531F]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-12 items-end gap-3">
+                  <div className="col-span-4">
                     <label className="font-semibold text-[#5E4E45]">Giá bán *</label>
                     <div className="mt-1">
                       <MoneyInput
@@ -339,99 +351,26 @@ export default function MenuItemFormModal({
                       />
                     </div>
                   </div>
-
-                  <div className="col-span-7">
-                    <label className="font-semibold text-[#5E4E45]">Phân khu (KDS / In)</label>
-                    <div className="mt-1 grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setStation('KITCHEN')}
-                        className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                          station === 'KITCHEN'
-                            ? 'border-[#DC531F] bg-[#FCECE4] text-[#DC531F]'
-                            : 'border-[#DFD4C5] bg-white text-[#5E4E45]'
-                        }`}
-                      >
-                        <Flame className="h-3.5 w-3.5" /> Bếp nóng
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStation('BAR')}
-                        className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                          station === 'BAR'
-                            ? 'border-[#231914] bg-[#231914] text-white'
-                            : 'border-[#DFD4C5] bg-white text-[#5E4E45]'
-                        }`}
-                      >
-                        <Wine className="h-3.5 w-3.5" /> Quầy Bar
-                      </button>
+                  <div className="col-span-4">
+                    <label className="font-semibold text-[#5E4E45]">Giá vốn (COGS)</label>
+                    <div className="mt-1">
+                      <MoneyInput
+                        value={costCogs}
+                        onChange={setCostCogs}
+                        suffix="đ"
+                        className="py-2 text-sm text-[#231914]"
+                      />
+                    </div>
+                  </div>
+                  <div className="col-span-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-right tabular-nums">
+                    <div className="text-[11px] font-semibold text-emerald-800">
+                      Lãi: <b>{formatVnd(profit)}</b>
+                    </div>
+                    <div className="text-[11px] font-extrabold text-emerald-700">
+                      Biên {margin}%
                     </div>
                   </div>
                 </div>
-              ) : (
-                /* Nếu là Admin -> Giá bán (6/12) + Giá vốn COGS (6/12) + Hàng Phân khu & Lãi gộp */
-                <>
-                  <div className="grid grid-cols-12 gap-3">
-                    <div className="col-span-6">
-                      <label className="font-semibold text-[#5E4E45]">Giá bán *</label>
-                      <div className="mt-1">
-                        <MoneyInput
-                          required
-                          value={price}
-                          onChange={setPrice}
-                          suffix="đ"
-                          className="py-2 text-sm text-[#DC531F]"
-                        />
-                      </div>
-                    </div>
-                    <div className="col-span-6">
-                      <label className="font-semibold text-[#5E4E45]">Giá vốn (COGS)</label>
-                      <div className="mt-1">
-                        <MoneyInput
-                          value={costCogs}
-                          onChange={setCostCogs}
-                          suffix="đ"
-                          className="py-2 text-sm text-[#231914]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-12 items-center gap-3">
-                    <div className="col-span-7 grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setStation('KITCHEN')}
-                        className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                          station === 'KITCHEN'
-                            ? 'border-[#DC531F] bg-[#FCECE4] text-[#DC531F]'
-                            : 'border-[#DFD4C5] bg-white text-[#5E4E45]'
-                        }`}
-                      >
-                        <Flame className="h-3.5 w-3.5" /> Bếp nóng
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStation('BAR')}
-                        className={`flex items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition ${
-                          station === 'BAR'
-                            ? 'border-[#231914] bg-[#231914] text-white'
-                            : 'border-[#DFD4C5] bg-white text-[#5E4E45]'
-                        }`}
-                      >
-                        <Wine className="h-3.5 w-3.5" /> Quầy Bar
-                      </button>
-                    </div>
-                    <div className="col-span-5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-right tabular-nums">
-                      <div className="text-[10px] font-semibold text-emerald-800">
-                        Lãi: <b>{formatVnd(profit)}</b>
-                      </div>
-                      <div className="text-[10px] font-extrabold text-emerald-700">
-                        Biên {margin}%
-                      </div>
-                    </div>
-                  </div>
-                </>
               )}
 
               {/* Mô tả ngắn */}

@@ -333,7 +333,7 @@ export default function CustomerQrPage() {
   const sendBatchNow = async (batchId: string) => {
     try {
       await apiFetch(`/orders/batches/${batchId}/send-now`, { method: 'POST' });
-      showToast('ok', 'Đã gửi đơn xuống Bếp/Bar ngay lập tức!');
+      showToast('ok', 'Đã gửi đơn xuống Bếp ngay lập tức!');
       await loadData();
     } catch (e: any) {
       showToast('err', e.message);
@@ -1164,7 +1164,7 @@ export default function CustomerQrPage() {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#DC531F]">
-                              {item.station === 'BAR' ? 'Quầy Bar' : 'Bếp nóng'}
+                              {item.category}
                             </span>
                             <h3 className="line-clamp-2 font-display text-[13.5px] font-bold leading-snug">
                               {item.name}

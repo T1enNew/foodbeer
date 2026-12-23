@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import FullMenuPage from './pages/FullMenuPage';
@@ -11,6 +12,26 @@ import AdminDashboardPage from './pages/AdminDashboardPage';
 import ProfilePage from './pages/ProfilePage';
 
 export default function App() {
+  // Hỗ trợ nhấn phím Esc để đóng nhanh mọi Modal / Drawer / Popup đang mở (lớp trên cùng)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const overlays = Array.from(
+        document.querySelectorAll<HTMLElement>('div.fixed.inset-0.z-50'),
+      ).filter((el) => {
+        const style = window.getComputedStyle(el);
+        return style.display !== 'none' && style.visibility !== 'hidden';
+      });
+      const topOverlay = overlays[overlays.length - 1];
+      if (topOverlay) {
+        e.preventDefault();
+        topOverlay.click();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />

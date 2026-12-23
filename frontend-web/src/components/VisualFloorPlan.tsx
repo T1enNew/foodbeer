@@ -71,6 +71,8 @@ interface VisualFloorPlanProps {
   selectedTableId: string | null;
   onSelect: (table: FloorTable) => void;
   onOpenQr: (table: FloorTable) => void;
+  /** Chỉ Quản lý/Admin mới được mở modal xem/in mã QR từng bàn */
+  showQrAction?: boolean;
   activeZoneFilter?: string | null;
   onFocusZone?: (zoneName: string | null) => void;
   /** Thanh Tab Khu vực & hành động (gắn liền phía trên bộ lọc trong cùng 1 thanh điều khiển duy nhất) */
@@ -229,6 +231,7 @@ export default function VisualFloorPlan({
   selectedTableId,
   onSelect,
   onOpenQr,
+  showQrAction = true,
   activeZoneFilter,
   onFocusZone,
   topHeader,
@@ -658,17 +661,19 @@ export default function VisualFloorPlan({
                                     {alertCount}
                                   </span>
                                 )}
-                                <button
-                                  type="button"
-                                  title={`Mã QR ${t.name}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    onOpenQr(t);
-                                  }}
-                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6B5B50] transition hover:bg-white/90 hover:text-[#DC531F]"
-                                >
-                                  <QrCode className="h-3.5 w-3.5" />
-                                </button>
+                                {showQrAction && (
+                                  <button
+                                    type="button"
+                                    title={`Mã QR ${t.name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenQr(t);
+                                    }}
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-[#6B5B50] transition hover:bg-white/90 hover:text-[#DC531F]"
+                                  >
+                                    <QrCode className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
 
