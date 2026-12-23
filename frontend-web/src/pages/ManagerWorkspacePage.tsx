@@ -292,7 +292,7 @@ export default function ManagerWorkspacePage() {
     await apiFetch(`/tables/${tableId}/open`, {
       method: 'POST',
       token: session.token,
-      body: JSON.stringify({ guestCount: 4 }),
+      body: JSON.stringify({}),
     });
     flash('Đã mở phiên bàn & kích hoạt QR 0 PIN!');
     loadAll();
@@ -770,10 +770,13 @@ export default function ManagerWorkspacePage() {
 
                   <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-center">
                     <div className="rounded-xl bg-white/10 px-2 py-1.5">
-                      <div className="text-[10px] text-[#CBB8A6]">Khách</div>
+                      <div className="text-[10px] text-[#CBB8A6]">
+                        {selectedTable.guestCount > 0 ? 'Khách' : 'Sức chứa'}
+                      </div>
                       <div className="text-xs font-extrabold tabular-nums">
-                        {selectedTable.guestCount || selectedTable.capacity}/
-                        {selectedTable.capacity}
+                        {selectedTable.guestCount > 0
+                          ? `${selectedTable.guestCount}/${selectedTable.capacity}`
+                          : `${selectedTable.capacity} chỗ`}
                       </div>
                     </div>
                     <div className="rounded-xl bg-white/10 px-2 py-1.5">

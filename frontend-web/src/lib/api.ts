@@ -54,15 +54,22 @@ export async function apiFetch<T = any>(
   options: RequestInit & { token?: string } = {},
 ): Promise<T> {
   const { token, headers, ...rest } = options;
-  const res = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(headers || {}),
-    },
-    cache: 'no-store',
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...rest,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(headers || {}),
+      },
+      cache: 'no-store',
+    });
+  } catch {
+    throw new Error(
+      `Không kết nối được tới máy chủ API (${API_URL}). Hãy kiểm tra máy chủ backend hoặc biến môi trường VITE_API_URL.`,
+    );
+  }
 
   const text = await res.text();
   let data: any = null;

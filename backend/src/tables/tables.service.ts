@@ -217,7 +217,7 @@ export class TablesService {
         data: {
           tableId,
           openedById: actor.sub,
-          guestCount: guestCount || 2,
+          guestCount: typeof guestCount === 'number' && guestCount > 0 ? guestCount : 0,
           isActive: true,
         },
       });

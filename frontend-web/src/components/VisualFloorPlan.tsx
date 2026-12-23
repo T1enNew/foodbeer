@@ -193,8 +193,8 @@ function OverheadTableVisual({
             }`}
           >
             <Users className="h-2.5 w-2.5" />
-            {isOccupied || isWait
-              ? `${table.guestCount || table.capacity}/${table.capacity}`
+            {(isOccupied || isWait) && table.guestCount > 0
+              ? `${table.guestCount}/${table.capacity}`
               : `${table.capacity} chỗ`}
           </span>
         </div>

@@ -9,7 +9,7 @@ import { TablesService } from './tables.service';
 class OpenTableDto {
   @IsOptional()
   @IsInt()
-  @Min(1)
+  @Min(0)
   guestCount?: number;
 }
 
@@ -154,7 +154,7 @@ export class TablesController {
   @UseGuards(JwtAuthGuard)
   @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
   openTable(@Param('id') id: string, @Body() dto: OpenTableDto, @Req() req: any) {
-    return this.tablesService.openTable(id, dto.guestCount ?? 2, req.user);
+    return this.tablesService.openTable(id, dto.guestCount ?? 0, req.user);
   }
 
   @Post(':id/close')

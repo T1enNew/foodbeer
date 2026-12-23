@@ -198,7 +198,7 @@ model TableSession {
   table      Table     @relation(fields: [tableId], references: [id])
   openedById String?
   openedBy   User?     @relation("OpenedSessions", fields: [openedById], references: [id])
-  guestCount Int       @default(2)
+  guestCount Int       @default(0)
   openedAt   DateTime  @default(now())
   closedAt   DateTime?
   isActive   Boolean   @default(true)

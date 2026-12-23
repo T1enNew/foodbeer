@@ -75,7 +75,7 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
 
   Future<void> _openTable() async {
     try {
-      await widget.api.post('/tables/${_table['id']}/open', {'guestCount': _table['capacity'] ?? 4});
+      await widget.api.post('/tables/${_table['id']}/open', {});
       _snack('Đã mở phiên bàn & kích hoạt QR 0 PIN!');
       await _reloadTable();
     } catch (e) {

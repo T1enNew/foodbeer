@@ -95,6 +95,7 @@ export default function CustomerQrPage() {
   const [darkPubMode, setDarkPubMode] = useState(false);
   const [cart, setCart] = useState<Record<string, { item: MenuItem; qty: number; note: string }>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -113,8 +114,11 @@ export default function CustomerQrPage() {
       ]);
       setCtx(tableData);
       setMenu(menuData);
+      setLoadError(null);
     } catch (e: any) {
-      showToast('err', e.message || 'Không tải được dữ liệu bàn');
+      const msg = e?.message || 'Không tải được dữ liệu bàn';
+      setLoadError(msg);
+      showToast('err', msg);
     } finally {
       setLoading(false);
     }
@@ -293,12 +297,26 @@ export default function CustomerQrPage() {
 
   if (!ctx) {
     return (
-      <div className={`flex min-h-screen flex-col items-center justify-center gap-3 p-4 ${bgMain}`}>
+      <div className={`flex min-h-screen flex-col items-center justify-center gap-3 p-4 text-center ${bgMain}`}>
         <AlertCircle className="h-10 w-10 text-[#DC531F]" />
-        <p className="font-display text-lg">Mã QR bàn không hợp lệ.</p>
-        <Link to="/" className="rounded-xl bg-[#DC531F] px-5 py-2.5 text-sm font-semibold text-white">
-          Về trang chủ
-        </Link>
+        <p className="max-w-sm font-display text-base font-bold">
+          {loadError || 'Mã QR bàn không hợp lệ.'}
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              void loadData();
+            }}
+            className="rounded-xl border border-[#DFD4C5] bg-white px-4 py-2.5 text-sm font-semibold text-[#231914]"
+          >
+            Thử lại
+          </button>
+          <Link to="/" className="rounded-xl bg-[#DC531F] px-5 py-2.5 text-sm font-semibold text-white">
+            Về trang chủ
+          </Link>
+        </div>
       </div>
     );
   }
