@@ -36,6 +36,7 @@ jobs:
             npx prisma generate
             npx prisma db push
             npm run build
+            node --env-file=/opt/foodbeer/backend/.env dist/prisma/seed-menu.js
             if pm2 describe foodbeer-api > /dev/null 2>&1; then
               pm2 restart foodbeer-api --update-env
             else

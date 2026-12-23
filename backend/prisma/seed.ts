@@ -1,5 +1,6 @@
-import { PrismaClient, Role, Station, TableStatus } from '@prisma/client';
+import { PrismaClient, Role, TableStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { MENU_SEED_ITEMS } from './menu-seed-data';
 
 const prisma = new PrismaClient();
 
@@ -70,134 +71,7 @@ async function main() {
     });
   }
 
-  const menuData = [
-    // Quầy Bar / Bia & Đồ uống (Dưới ngưỡng -> thẳng quầy Bar)
-    {
-      id: 'menu-bia-tiger',
-      category: 'Bia & Đồ uống',
-      name: 'Bia Tiger Crystal (Lon)',
-      description: 'Ướp lạnh 2°C, phục vụ kèm ly đá',
-      imageUrl: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=400&q=80',
-      unit: 'Lon',
-      price: 25000,
-      costCogs: 14500,
-      station: Station.BAR,
-      requireConfirm: false,
-    },
-    {
-      id: 'menu-bia-heineken',
-      category: 'Bia & Đồ uống',
-      name: 'Bia Heineken Silver (Chai)',
-      description: 'Chai 330ml ướp lạnh sâu',
-      imageUrl: 'https://images.unsplash.com/photo-1618885472179-5e474019f2a9?w=400&q=80',
-      unit: 'Chai',
-      price: 32000,
-      costCogs: 19000,
-      station: Station.BAR,
-      requireConfirm: false,
-    },
-    {
-      id: 'menu-thap-bia',
-      category: 'Bia & Đồ uống',
-      name: 'Tháp Bia Tươi Craft 3 Lít',
-      description: 'Bia tươi mát lạnh cho nhóm 4–6 người (Món giá cao — lọc ngầm)',
-      imageUrl: 'https://images.unsplash.com/photo-1575037614876-c38a4d44f5b8?w=400&q=80',
-      unit: 'Tháp',
-      price: 285000,
-      costCogs: 130000,
-      station: Station.BAR,
-      requireConfirm: true,
-    },
-    {
-      id: 'menu-coca',
-      category: 'Bia & Đồ uống',
-      name: 'Coca-Cola Lon 330ml',
-      description: 'Phục vụ kèm đá & chanh tươi',
-      imageUrl: 'https://images.unsplash.com/photo-1554866585-cd94860890b7?w=400&q=80',
-      unit: 'Lon',
-      price: 20000,
-      costCogs: 8500,
-      station: Station.BAR,
-      requireConfirm: false,
-    },
-    // Mồi nhẹ / Khai vị (Bếp nóng, dưới ngưỡng)
-    {
-      id: 'menu-khoai-tay',
-      category: 'Mồi nhẹ & Khai vị',
-      name: 'Khoai Tây Chiên Lắc Phô Mai',
-      description: 'Giòn rụm, lắc bột phô mai béo thơm',
-      imageUrl: 'https://images.unsplash.com/photo-1576107232684-1279f390859f?w=400&q=80',
-      unit: 'Đĩa',
-      price: 55000,
-      costCogs: 18000,
-      station: Station.KITCHEN,
-      requireConfirm: false,
-    },
-    {
-      id: 'menu-dau-hu',
-      category: 'Mồi nhẹ & Khai vị',
-      name: 'Đậu Hũ Chiên Sả Ớt',
-      description: 'Giòn ngoài mềm trong, chấm mắm tôm hoặc nước tương',
-      imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&q=80',
-      unit: 'Đĩa',
-      price: 49000,
-      costCogs: 15000,
-      station: Station.KITCHEN,
-      requireConfirm: false,
-    },
-    // Món chính / Nướng (Bếp nóng)
-    {
-      id: 'menu-bo-luc-lac',
-      category: 'Món Nướng & Xào',
-      name: 'Bò Úc Lúc Lắc Khoai Tây',
-      description: 'Thăn bò Úc xào lửa lớn kèm sốt tiêu đen',
-      imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=400&q=80',
-      unit: 'Đĩa',
-      price: 165000,
-      costCogs: 78000,
-      station: Station.KITCHEN,
-      requireConfirm: false,
-    },
-    {
-      id: 'menu-suon-nuong',
-      category: 'Món Nướng & Xào',
-      name: 'Sườn Nướng Tảng BBQ (Size L)',
-      description: 'Nướng than hoa sốt mật ong tiêu xanh (≥ 200k — lọc ngầm)',
-      imageUrl: 'https://images.unsplash.com/photo-1529193591184-b1d58069ecdd?w=400&q=80',
-      unit: 'Tảng',
-      price: 245000,
-      costCogs: 115000,
-      station: Station.KITCHEN,
-      requireConfirm: true,
-    },
-    // Lẩu & Hải sản (Giá cao — Lọc ngầm NV xác nhận 1 chạm)
-    {
-      id: 'menu-lau-hai-san',
-      category: 'Lẩu & Hải Sản',
-      name: 'Lẩu Hải Sản Thái Chua Cay Đặc Biệt',
-      description: 'Tôm sú, mực ống, nghêu, cá bớp + rau bún (Lọc ngầm NV xác nhận)',
-      imageUrl: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=400&q=80',
-      unit: 'Nồi',
-      price: 390000,
-      costCogs: 185000,
-      station: Station.KITCHEN,
-      requireConfirm: true,
-    },
-    {
-      id: 'menu-ca-chim-nuong',
-      category: 'Lẩu & Hải Sản',
-      name: 'Cá Chim Trắng Nướng Muối Ớt Nguyên Con',
-      description: 'Cá tươi ~1kg nướng muối ớt kèm bánh tráng rau sống',
-      imageUrl: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=400&q=80',
-      unit: 'Con',
-      price: 320000,
-      costCogs: 160000,
-      station: Station.KITCHEN,
-      requireConfirm: true,
-    },
-  ];
-
-  for (const m of menuData) {
+  for (const m of MENU_SEED_ITEMS) {
     await prisma.menuItem.upsert({
       where: { id: m.id },
       update: {},
