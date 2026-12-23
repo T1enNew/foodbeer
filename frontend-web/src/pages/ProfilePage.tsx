@@ -1,4 +1,4 @@
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -76,12 +76,29 @@ function getInitials(fullName: string, username: string) {
     : (words[0] || username || 'U').slice(0, 2).toUpperCase();
 }
 
+const PROFILE_TABS: readonly ProfileTab[] = ['general', 'security', 'schedule', 'permissions'];
+
 export default function ProfilePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [session, setSession] = useState<StoredSession | null>(() => getStoredSession());
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<ProfileTab>('general');
+  const rawTab = searchParams.get('tab') as ProfileTab | null;
+  const activeTab: ProfileTab =
+    rawTab && PROFILE_TABS.includes(rawTab) ? rawTab : 'general';
+  const setActiveTab = useCallback(
+    (next: ProfileTab) => {
+      if (next === activeTab) return;
+      setSearchParams((prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === 'general') params.delete('tab');
+        else params.set('tab', next);
+        return params;
+      });
+    },
+    [activeTab, setSearchParams],
+  );
 
   // Form tên hiển thị
   const [fullName, setFullName] = useState('');

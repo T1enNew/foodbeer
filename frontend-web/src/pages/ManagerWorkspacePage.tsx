@@ -1,4 +1,4 @@
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -75,10 +75,54 @@ type ManagerModule =
   | 'qr'
   | 'config';
 
+const MANAGER_MODULES: readonly ManagerModule[] = [
+  'overview',
+  'report',
+  'floor',
+  'reservations',
+  'approvals',
+  'menu',
+  'staff',
+  'hr',
+  'zones',
+  'qr',
+  'config',
+];
+
+const MANAGER_ONLY_MODULES = new Set<ManagerModule>([
+  'report',
+  'approvals',
+  'staff',
+  'hr',
+  'zones',
+  'config',
+]);
+
 export default function ManagerWorkspacePage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [session, setSession] = useState<StoredSession | null>(() => getStoredSession());
-  const [activeModule, setActiveModule] = useState<ManagerModule>('overview');
+  const canUseManagerModules =
+    session?.user.role === 'MANAGER' || session?.user.role === 'ADMIN';
+  const rawTab = searchParams.get('tab') as ManagerModule | null;
+  const activeModule: ManagerModule =
+    rawTab &&
+    MANAGER_MODULES.includes(rawTab) &&
+    (canUseManagerModules || !MANAGER_ONLY_MODULES.has(rawTab))
+      ? rawTab
+      : 'overview';
+  const setActiveModule = useCallback(
+    (next: ManagerModule) => {
+      if (next === activeModule) return;
+      setSearchParams((prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === 'overview') params.delete('tab');
+        else params.set('tab', next);
+        return params;
+      });
+    },
+    [activeModule, setSearchParams],
+  );
 
   const [tables, setTables] = useState<FloorTable[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);

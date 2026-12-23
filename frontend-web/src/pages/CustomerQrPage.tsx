@@ -1,5 +1,5 @@
-import { Link, useParams } from 'react-router-dom';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -88,13 +88,29 @@ const QUICK_REQUESTS = ['Thêm đá', 'Khăn lạnh', 'Thêm ly/chén', 'Gọi n
 
 export default function CustomerQrPage() {
   const { qrToken = '' } = useParams<{ qrToken: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [ctx, setCtx] = useState<TableContext | null>(null);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
   const [searchQuery, setSearchQuery] = useState('');
   const [quickServiceOpen, setQuickServiceOpen] = useState(false);
-  const [tab, setTab] = useState<'menu' | 'bill'>('menu');
+  const tab: 'menu' | 'bill' = searchParams.get('tab') === 'bill' ? 'bill' : 'menu';
+  const setTab = useCallback(
+    (next: 'menu' | 'bill') => {
+      if (next === tab) return;
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next === 'menu') params.delete('tab');
+          else params.set('tab', next);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [tab, setSearchParams],
+  );
   const [cartOpen, setCartOpen] = useState(false);
   const [darkPubMode, setDarkPubMode] = useState(false);
   const [cart, setCart] = useState<Record<string, { item: MenuItem; qty: number; note: string }>>({});
@@ -103,6 +119,10 @@ export default function CustomerQrPage() {
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
+  const headerRef = useRef<HTMLElement | null>(null);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+  const pillRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const programmaticScrollUntilRef = useRef(0);
 
   const showToast = (type: 'ok' | 'err', text: string) => {
     setToast({ type, text });
@@ -146,22 +166,91 @@ export default function CustomerQrPage() {
     return () => clearInterval(t);
   }, []);
 
+  const groupedMenu = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const map = new Map<string, MenuItem[]>();
+    for (const item of menu) {
+      if (
+        q &&
+        !item.name.toLowerCase().includes(q) &&
+        !(item.description || '').toLowerCase().includes(q) &&
+        !item.category.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      const list = map.get(item.category);
+      if (list) list.push(item);
+      else map.set(item.category, [item]);
+    }
+    return Array.from(map.entries()).map(([category, items]) => ({ category, items }));
+  }, [menu, searchQuery]);
+
   const categories = useMemo(
-    () => ['Tất cả', ...Array.from(new Set(menu.map((m) => m.category)))],
-    [menu],
+    () => ['Tất cả', ...groupedMenu.map((g) => g.category)],
+    [groupedMenu],
   );
 
-  const filteredMenu = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return menu.filter((m) => {
-      if (selectedCategory !== 'Tất cả' && m.category !== selectedCategory) return false;
-      if (!q) return true;
-      return (
-        m.name.toLowerCase().includes(q) ||
-        (m.description || '').toLowerCase().includes(q)
-      );
+  const scrollToCategory = useCallback((cat: string) => {
+    setSelectedCategory(cat);
+    programmaticScrollUntilRef.current = Date.now() + 700;
+    pillRefs.current[cat]?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
     });
-  }, [menu, selectedCategory, searchQuery]);
+
+    if (cat === 'Tất cả') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const el = sectionRefs.current[cat];
+    if (!el) return;
+    const headerH = headerRef.current?.offsetHeight || 132;
+    const top = el.getBoundingClientRect().top + window.scrollY - headerH - 12;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'menu' || groupedMenu.length === 0) return;
+    let rafId = 0;
+
+    const onScroll = () => {
+      if (Date.now() < programmaticScrollUntilRef.current) return;
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (window.scrollY < 32) {
+          setSelectedCategory((prev) => (prev === 'Tất cả' ? prev : 'Tất cả'));
+          return;
+        }
+        const triggerY = (headerRef.current?.offsetHeight || 132) + 28;
+        let currentCat = groupedMenu[0].category;
+        for (const group of groupedMenu) {
+          const el = sectionRefs.current[group.category];
+          if (el && el.getBoundingClientRect().top <= triggerY) {
+            currentCat = group.category;
+          }
+        }
+        setSelectedCategory((prev) => {
+          if (prev !== currentCat) {
+            pillRefs.current[currentCat]?.scrollIntoView({
+              behavior: 'smooth',
+              inline: 'center',
+              block: 'nearest',
+            });
+          }
+          return currentCat;
+        });
+      });
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [tab, groupedMenu]);
 
   const cartList = Object.values(cart);
   const cartQty = cartList.reduce((s, c) => s + c.qty, 0);
@@ -331,8 +420,9 @@ export default function CustomerQrPage() {
 
   return (
     <div className={`min-h-screen pb-28 transition-colors ${bgMain}`}>
-      {/* Sticky Header gọn gàng 2 tầng */}
+      {/* Sticky Header gọn gàng: Tên bàn + Tab + Thanh nhảy nhanh danh mục */}
       <header
+        ref={headerRef}
         className={`sticky top-0 z-30 border-b backdrop-blur-md ${
           darkPubMode
             ? 'border-[#332721] bg-[#1C1512]/95'
@@ -489,6 +579,33 @@ export default function CustomerQrPage() {
               </button>
             </div>
           )}
+
+          {/* Hàng 3: Thanh danh mục ghim cố định — bấm nhảy thẳng xuống đúng mục */}
+          {ctx.table.canOrder && tab === 'menu' && groupedMenu.length > 0 && (
+            <div className="no-scrollbar -mx-3.5 mt-2 flex gap-1.5 overflow-x-auto px-3.5 pb-0.5">
+              {categories.map((cat) => (
+                <button
+                  key={cat}
+                  ref={(el) => {
+                    pillRefs.current[cat] = el;
+                  }}
+                  type="button"
+                  onClick={() => scrollToCategory(cat)}
+                  className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-bold transition ${
+                    selectedCategory === cat
+                      ? darkPubMode
+                        ? 'bg-[#DC531F] text-white shadow-sm'
+                        : 'bg-[#231914] text-white shadow-sm'
+                      : darkPubMode
+                      ? 'border border-[#3A2D26] bg-[#261D18] text-[#B9A79B] hover:border-[#DC531F]'
+                      : 'border border-[#E8DDD0] bg-white text-[#6B5B51] hover:border-[#DC531F]'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
@@ -608,7 +725,7 @@ export default function CustomerQrPage() {
         {!ctx.table.canOrder ? null : tab === 'menu' ? (
           <>
             {/* Ô tìm nhanh món */}
-            <div className="relative mb-3">
+            <div className="relative mb-4">
               <Search
                 className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 ${mutedText}`}
               />
@@ -634,28 +751,8 @@ export default function CustomerQrPage() {
               )}
             </div>
 
-            {/* Category Pills gọn gàng */}
-            <div className="no-scrollbar mb-3.5 flex gap-1.5 overflow-x-auto pb-1">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                    selectedCategory === cat
-                      ? darkPubMode
-                        ? 'bg-[#DC531F] text-white shadow-sm'
-                        : 'bg-[#231914] text-white shadow-sm'
-                      : `border ${cardCls} ${mutedText} hover:border-[#DC531F]`
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
-
-            {/* Danh sách món ăn gọn, dễ quét mắt */}
-            {filteredMenu.length === 0 ? (
+            {/* Danh sách món gom theo từng danh mục — bấm pill ở trên nhảy thẳng tới đúng mục */}
+            {groupedMenu.length === 0 ? (
               <div className={`rounded-2xl border py-10 text-center text-xs ${cardCls} ${mutedText}`}>
                 Không tìm thấy món phù hợp với &ldquo;{searchQuery}&rdquo;.
                 <button
@@ -670,102 +767,134 @@ export default function CustomerQrPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {filteredMenu.map((item) => {
-                  const qtyInCart = cart[item.id]?.qty || 0;
-                  return (
-                    <div
-                      key={item.id}
-                      className={`flex items-stretch gap-3 rounded-2xl border p-2.5 transition ${cardCls} ${
-                        qtyInCart > 0 ? 'border-[#DC531F]/45' : ''
-                      } ${!item.isAvailable ? 'opacity-50' : ''}`}
-                    >
-                      <img
-                        src={item.imageUrl || 'https://placehold.co/160x160/F3ECE1/231914?text=Food'}
-                        alt={item.name}
-                        className={`h-20 w-20 shrink-0 rounded-xl border object-cover ${
-                          darkPubMode ? 'border-[#3A2D26]' : 'border-[#EFE6DA]'
-                        }`}
-                      />
-                      <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-                        <div>
-                          <div className="flex items-start justify-between gap-1.5">
-                            <h3 className="line-clamp-2 font-display text-[14px] font-bold leading-snug">
-                              {item.name}
-                            </h3>
-                            {item.requireConfirm && (
-                              <span className="mt-0.5 shrink-0 rounded-full bg-[#FCECE4] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#DC531F]">
-                                Chef Pick
-                              </span>
-                            )}
-                          </div>
-                          {item.description && (
-                            <p className={`mt-0.5 line-clamp-1 text-[11.5px] ${mutedText}`}>
-                              {item.description}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="mt-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0 truncate">
-                            <span className="font-display text-[14px] font-extrabold tabular-nums text-[#DC531F]">
-                              {formatVnd(item.price)}
-                            </span>
-                            <span className={`ml-1 text-[11px] ${mutedText}`}>/{item.unit}</span>
-                          </div>
-
-                          {!item.isAvailable ? (
-                            <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
-                              Hết món
-                            </span>
-                          ) : qtyInCart === 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => updateCart(item, 1)}
-                              disabled={!ctx.table.canOrder}
-                              aria-label={`Thêm ${item.name}`}
-                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#DC531F] text-white shadow-sm shadow-[#DC531F]/25 transition active:scale-95 hover:bg-[#B94114] disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              <Plus className="h-4 w-4" />
-                            </button>
-                          ) : (
-                            <div
-                              className={`inline-flex shrink-0 items-center gap-1 rounded-full border p-0.5 ${
-                                darkPubMode
-                                  ? 'border-[#3A2D26] bg-[#1C1512]'
-                                  : 'border-[#E8DDD0] bg-[#FAF7F2]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => updateCart(item, -1)}
-                                aria-label={`Bớt ${item.name}`}
-                                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 ${
-                                  darkPubMode
-                                    ? 'bg-[#261D18] text-white hover:bg-[#332721]'
-                                    : 'bg-white text-[#231914] shadow-sm hover:bg-[#F3ECE1]'
-                                }`}
-                              >
-                                <Minus className="h-3 w-3" />
-                              </button>
-                              <span className="min-w-[20px] text-center text-xs font-extrabold tabular-nums">
-                                {qtyInCart}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => updateCart(item, 1)}
-                                aria-label={`Thêm ${item.name}`}
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DC531F] text-white transition active:scale-95 hover:bg-[#B94114]"
-                              >
-                                <Plus className="h-3 w-3" />
-                              </button>
-                            </div>
-                          )}
-                        </div>
+              <div className="space-y-6">
+                {groupedMenu.map((group) => (
+                  <section
+                    key={group.category}
+                    ref={(el) => {
+                      sectionRefs.current[group.category] = el;
+                    }}
+                  >
+                    {/* Tiêu đề mục tổng của từng loại món */}
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="h-4 w-1 rounded-full bg-[#DC531F]" />
+                        <h2 className="font-display text-[15px] font-extrabold tracking-tight">
+                          {group.category}
+                        </h2>
                       </div>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                          darkPubMode
+                            ? 'bg-[#261D18] text-[#B9A79B]'
+                            : 'bg-[#EFE8DF] text-[#746358]'
+                        }`}
+                      >
+                        {group.items.length} món
+                      </span>
                     </div>
-                  );
-                })}
+
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      {group.items.map((item) => {
+                        const qtyInCart = cart[item.id]?.qty || 0;
+                        return (
+                          <div
+                            key={item.id}
+                            className={`flex items-stretch gap-3 rounded-2xl border p-2.5 transition ${cardCls} ${
+                              qtyInCart > 0 ? 'border-[#DC531F]/45' : ''
+                            } ${!item.isAvailable ? 'opacity-50' : ''}`}
+                          >
+                            <img
+                              src={item.imageUrl || 'https://placehold.co/160x160/F3ECE1/231914?text=Food'}
+                              alt={item.name}
+                              className={`h-20 w-20 shrink-0 rounded-xl border object-cover ${
+                                darkPubMode ? 'border-[#3A2D26]' : 'border-[#EFE6DA]'
+                              }`}
+                            />
+                            <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+                              <div>
+                                <div className="flex items-start justify-between gap-1.5">
+                                  <h3 className="line-clamp-2 font-display text-[14px] font-bold leading-snug">
+                                    {item.name}
+                                  </h3>
+                                  {item.requireConfirm && (
+                                    <span className="mt-0.5 shrink-0 rounded-full bg-[#FCECE4] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#DC531F]">
+                                      Chef Pick
+                                    </span>
+                                  )}
+                                </div>
+                                {item.description && (
+                                  <p className={`mt-0.5 line-clamp-1 text-[11.5px] ${mutedText}`}>
+                                    {item.description}
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="mt-2 flex items-center justify-between gap-2">
+                                <div className="min-w-0 truncate">
+                                  <span className="font-display text-[14px] font-extrabold tabular-nums text-[#DC531F]">
+                                    {formatVnd(item.price)}
+                                  </span>
+                                  <span className={`ml-1 text-[11px] ${mutedText}`}>
+                                    /{item.unit}
+                                  </span>
+                                </div>
+
+                                {!item.isAvailable ? (
+                                  <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+                                    Hết món
+                                  </span>
+                                ) : qtyInCart === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateCart(item, 1)}
+                                    disabled={!ctx.table.canOrder}
+                                    aria-label={`Thêm ${item.name}`}
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#DC531F] text-white shadow-sm shadow-[#DC531F]/25 transition active:scale-95 hover:bg-[#B94114] disabled:cursor-not-allowed disabled:opacity-40"
+                                  >
+                                    <Plus className="h-4 w-4" />
+                                  </button>
+                                ) : (
+                                  <div
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border p-0.5 ${
+                                      darkPubMode
+                                        ? 'border-[#3A2D26] bg-[#1C1512]'
+                                        : 'border-[#E8DDD0] bg-[#FAF7F2]'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCart(item, -1)}
+                                      aria-label={`Bớt ${item.name}`}
+                                      className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 ${
+                                        darkPubMode
+                                          ? 'bg-[#261D18] text-white hover:bg-[#332721]'
+                                          : 'bg-white text-[#231914] shadow-sm hover:bg-[#F3ECE1]'
+                                      }`}
+                                    >
+                                      <Minus className="h-3 w-3" />
+                                    </button>
+                                    <span className="min-w-[20px] text-center text-xs font-extrabold tabular-nums">
+                                      {qtyInCart}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateCart(item, 1)}
+                                      aria-label={`Thêm ${item.name}`}
+                                      className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DC531F] text-white transition active:scale-95 hover:bg-[#B94114]"
+                                    >
+                                      <Plus className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
             )}
           </>

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
@@ -60,13 +60,48 @@ interface PrintJob {
 }
 
 export default function KdsPrinterPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [session, setSession] = useState<StoredSession | null>(() => getStoredSession());
   const [username, setUsername] = useState('kitchen');
   const [password, setPassword] = useState('123456');
   const [loginError, setLoginError] = useState('');
 
-  const [stationFilter, setStationFilter] = useState<'ALL' | 'KITCHEN' | 'BAR'>('ALL');
-  const [mobilePane, setMobilePane] = useState<'kds' | 'printer'>('kds');
+  const rawStation = searchParams.get('station');
+  const stationFilter: 'ALL' | 'KITCHEN' | 'BAR' =
+    rawStation === 'KITCHEN' || rawStation === 'BAR' ? rawStation : 'ALL';
+  const setStationFilter = useCallback(
+    (next: 'ALL' | 'KITCHEN' | 'BAR') => {
+      if (next === stationFilter) return;
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next === 'ALL') params.delete('station');
+          else params.set('station', next);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [stationFilter, setSearchParams],
+  );
+
+  const mobilePane: 'kds' | 'printer' =
+    searchParams.get('pane') === 'printer' ? 'printer' : 'kds';
+  const setMobilePane = useCallback(
+    (next: 'kds' | 'printer') => {
+      if (next === mobilePane) return;
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next === 'kds') params.delete('pane');
+          else params.set('pane', next);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [mobilePane, setSearchParams],
+  );
   const [items, setItems] = useState<KdsItem[]>([]);
   const [printJobs, setPrintJobs] = useState<PrintJob[]>([]);
   const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);

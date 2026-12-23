@@ -1,4 +1,4 @@
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCallback, useEffect, useState } from 'react';
 import {
   BarChart3,
@@ -41,10 +41,34 @@ import { DonutChartCard, VerticalBarChartCard } from '@/components/DashboardChar
 
 type AdminModule = 'revenue' | 'report' | 'cogs' | 'rbac' | 'master' | 'audit';
 
+const ADMIN_MODULES: readonly AdminModule[] = [
+  'revenue',
+  'report',
+  'cogs',
+  'rbac',
+  'master',
+  'audit',
+];
+
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [session, setSession] = useState<StoredSession | null>(() => getStoredSession());
-  const [activeModule, setActiveModule] = useState<AdminModule>('revenue');
+  const rawTab = searchParams.get('tab') as AdminModule | null;
+  const activeModule: AdminModule =
+    rawTab && ADMIN_MODULES.includes(rawTab) ? rawTab : 'revenue';
+  const setActiveModule = useCallback(
+    (next: AdminModule) => {
+      if (next === activeModule) return;
+      setSearchParams((prev) => {
+        const params = new URLSearchParams(prev);
+        if (next === 'revenue') params.delete('tab');
+        else params.set('tab', next);
+        return params;
+      });
+    },
+    [activeModule, setSearchParams],
+  );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [dashboard, setDashboard] = useState<any>(null);
