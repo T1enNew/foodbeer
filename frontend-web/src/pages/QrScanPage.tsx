@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
@@ -85,28 +86,45 @@ export default function QrScanPage() {
   };
 
   const startCamera = async () => {
-    setErrorMsg(null);
-    setCameraStarting(true);
-    try {
+    if (scannerRef.current) {
       await stopCamera();
+    }
+    // Mở khung camera trước khi khởi động html5-qrcode để element có clientWidth > 0
+    // (nếu để display:none, html5-qrcode tạo <video style="width: 0px"> gây màn hình đen trên mobile/web).
+    flushSync(() => {
+      setErrorMsg(null);
+      setCameraStarting(true);
+    });
+    try {
       const html5Qr = new Html5Qrcode(SCANNER_ELEMENT_ID);
       scannerRef.current = html5Qr;
       await html5Qr.start(
         { facingMode: 'environment' },
         {
           fps: 10,
-          qrbox: { width: 220, height: 220 },
-          aspectRatio: 1,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const size = Math.max(
+              160,
+              Math.min(240, Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.72)),
+            );
+            return { width: size, height: size };
+          },
         },
         (decodedText) => {
           void handleDecodedValue(decodedText);
         },
         () => {},
       );
+      const videoEl = document.querySelector(`#${SCANNER_ELEMENT_ID} video`);
+      if (videoEl) {
+        videoEl.setAttribute('playsinline', 'true');
+        videoEl.setAttribute('webkit-playsinline', 'true');
+      }
       setCameraActive(true);
     } catch {
+      await stopCamera();
       setErrorMsg(
-        'Không thể mở Camera trên trình duyệt này. Bạn có thể chọn ảnh QR hoặc nhập mã bên dưới.',
+        'Không thể mở Camera trên trình duyệt này. Hãy thử mở bằng Safari/Chrome hoặc chọn ảnh mã QR bên dưới.',
       );
       setCameraActive(false);
     } finally {
@@ -169,15 +187,18 @@ export default function QrScanPage() {
             Hướng camera vào mã QR đặt trên bàn để mở thực đơn gọi món trực tiếp.
           </p>
 
-          {/* Khung camera chỉ bung ra khi bấm Mở Camera */}
+          {/* Hiện khung camera ngay khi bắt đầu mở để html5-qrcode đo được kích thước thật */}
           <div
             className={
-              cameraActive
+              cameraStarting || cameraActive
                 ? 'mt-4 overflow-hidden rounded-2xl border border-[#E8DDD0] bg-black'
                 : 'hidden'
             }
           >
-            <div id={SCANNER_ELEMENT_ID} className="min-h-[240px] w-full" />
+            <div
+              id={SCANNER_ELEMENT_ID}
+              className="min-h-[260px] w-full [&_video]:!h-auto [&_video]:!w-full [&_video]:object-cover"
+            />
           </div>
           <div id="foodbeer-qr-file-decoder" className="hidden" />
 
