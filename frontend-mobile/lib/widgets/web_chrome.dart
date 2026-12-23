@@ -22,6 +22,8 @@ class WebRoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String? avatarInitials;
   final VoidCallback? onRefresh;
   final VoidCallback? onAvatarTap;
+  final VoidCallback? onNotificationTap;
+  final int notificationCount;
   final Widget? trailingWidget;
 
   const WebRoleAppBar({
@@ -31,6 +33,8 @@ class WebRoleAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.avatarInitials,
     this.onRefresh,
     this.onAvatarTap,
+    this.onNotificationTap,
+    this.notificationCount = 0,
     this.trailingWidget,
   });
 
@@ -105,13 +109,66 @@ class WebRoleAppBar extends StatelessWidget implements PreferredSizeWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                         color: FoodBeerColors.muted,
                       ),
                     ),
                   ],
                 ),
               ),
+              if (onNotificationTap != null) ...[
+                InkWell(
+                  onTap: onNotificationTap,
+                  borderRadius: BorderRadius.circular(99),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: FoodBeerColors.border),
+                        ),
+                        child: Icon(
+                          notificationCount > 0
+                              ? Icons.notifications_active_rounded
+                              : Icons.notifications_none_rounded,
+                          size: 19,
+                          color: notificationCount > 0
+                              ? FoodBeerColors.terracotta
+                              : FoodBeerColors.espresso,
+                        ),
+                      ),
+                      if (notificationCount > 0)
+                        Positioned(
+                          right: -3,
+                          top: -3,
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: 18),
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: FoodBeerColors.rose,
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(color: Colors.white, width: 1.5),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              notificationCount > 99 ? '99+' : '$notificationCount',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (onRefresh != null) ...[
                 InkWell(
                   onTap: onRefresh,
@@ -128,7 +185,9 @@ class WebRoleAppBar extends StatelessWidget implements PreferredSizeWidget {
                         size: 18, color: FoodBeerColors.espresso),
                   ),
                 ),
-                const SizedBox(width: 8),
+                if (trailingWidget != null ||
+                    (avatarInitials != null && onAvatarTap != null))
+                  const SizedBox(width: 8),
               ],
               if (trailingWidget != null) trailingWidget!,
               if (avatarInitials != null && onAvatarTap != null)
@@ -169,7 +228,7 @@ class WebRoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Bottom Navigation Bar thanh mảnh, sạch đẹp giống hệt Mobile Web Bottom Bar của FoodBeer
+/// Bottom Navigation Bar siêu gọn, thanh mảnh & hiện đại cho Mobile App
 class WebBottomNavBar extends StatelessWidget {
   final int currentIndex;
   final List<WebNavItem> items;
@@ -187,12 +246,12 @@ class WebBottomNavBar extends StatelessWidget {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: FoodBeerColors.border)),
+        border: Border(top: BorderSide(color: FoodBeerColors.borderSoft)),
       ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          padding: const EdgeInsets.fromLTRB(6, 4, 6, 3),
           child: Row(
             children: List.generate(items.length, (idx) {
               final item = items[idx];
@@ -200,58 +259,70 @@ class WebBottomNavBar extends StatelessWidget {
               return Expanded(
                 child: InkWell(
                   onTap: () => onTap(idx),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(10),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: active ? FoodBeerColors.terracottaSoft : Colors.transparent,
-                                borderRadius: BorderRadius.circular(99),
-                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
                               child: Icon(
                                 active ? item.activeIcon : item.icon,
                                 size: 21,
-                                color: active ? FoodBeerColors.terracotta : FoodBeerColors.muted,
+                                color: active
+                                    ? FoodBeerColors.terracotta
+                                    : FoodBeerColors.muted,
                               ),
                             ),
                             if (item.badge > 0)
                               Positioned(
-                                right: 2,
-                                top: -2,
+                                right: -8,
+                                top: -3,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                  constraints: const BoxConstraints(minWidth: 15),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 1,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: FoodBeerColors.terracotta,
                                     borderRadius: BorderRadius.circular(99),
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 1.2,
+                                    ),
                                   ),
+                                  alignment: Alignment.center,
                                   child: Text(
-                                    '${item.badge}',
+                                    item.badge > 99 ? '99+' : '${item.badge}',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 9.5,
+                                      fontSize: 8.5,
                                       fontWeight: FontWeight.w800,
+                                      height: 1.0,
                                     ),
                                   ),
                                 ),
                               ),
                           ],
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 2),
                         Text(
                           item.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                            color: active ? FoodBeerColors.terracotta : FoodBeerColors.muted,
+                            fontSize: 10,
+                            letterSpacing: -0.1,
+                            fontWeight:
+                                active ? FontWeight.w800 : FontWeight.w600,
+                            color: active
+                                ? FoodBeerColors.terracotta
+                                : FoodBeerColors.muted,
                           ),
                         ),
                       ],

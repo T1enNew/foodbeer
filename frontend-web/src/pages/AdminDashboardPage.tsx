@@ -12,6 +12,7 @@ import {
   Menu,
   Plus,
   QrCode,
+  Receipt,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -33,11 +34,12 @@ import {
 import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
 import MoneyInput from '@/components/MoneyInput';
-import SoftIconSidebar from '@/components/SoftIconSidebar';
+import SoftIconSidebar, { SidebarNavGroup } from '@/components/SoftIconSidebar';
 import ZoneSpaceStrip, { ZoneSpaceItem } from '@/components/ZoneSpaceStrip';
+import DailySalesReportModule from '@/components/DailySalesReportModule';
 import { DonutChartCard, VerticalBarChartCard } from '@/components/DashboardCharts';
 
-type AdminModule = 'revenue' | 'cogs' | 'rbac' | 'master' | 'audit';
+type AdminModule = 'revenue' | 'report' | 'cogs' | 'rbac' | 'master' | 'audit';
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
@@ -50,6 +52,7 @@ export default function AdminDashboardPage() {
   const [users, setUsers] = useState<any[]>([]);
   const [tables, setTables] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [reportTick, setReportTick] = useState(0);
 
   // Form tạo tài khoản RBAC (ADM-01)
   const [newUser, setNewUser] = useState({
@@ -96,6 +99,7 @@ export default function AdminDashboardPage() {
     setTables(tablesData);
     setAuditLogs(logsData);
     setZones(zoneData);
+    setReportTick((v) => v + 1);
 
     if (dashData?.branch) {
       setBankCode(dashData.branch.bankCode || 'MB');
@@ -107,12 +111,33 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!session || session.user.role !== 'ADMIN') return;
     loadAll();
+    let timer: number | null = null;
+    const refresh = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => loadAll(), 120);
+    };
     const socket = createRealtimeSocket();
-    const refresh = () => loadAll();
+    socket.on('connect', refresh);
     socket.on('tables:updated', refresh);
     socket.on('order:updated', refresh);
+    socket.on('reservations:updated', (payload: any) => {
+      const r = payload?.reservation;
+      if (r && payload?.action === 'created') {
+        flash(`🔔 Đặt bàn mới: ${r.code} • ${r.guestName} (${r.guestCount} khách • ${r.zone})`);
+      } else if (r && payload?.action === 'deposit_confirmed') {
+        flash(`✅ Đã nhận cọc VietQR cho ${r.code} (${r.guestName})`);
+      }
+      refresh();
+    });
+    socket.on('requests:updated', refresh);
+    socket.on('approvals:updated', refresh);
+    socket.on('menu:updated', refresh);
+    socket.on('zones:updated', refresh);
+    socket.on('users:updated', refresh);
+    socket.on('schedules:updated', refresh);
     socket.on('config:updated', refresh);
     return () => {
+      if (timer) window.clearTimeout(timer);
       socket.disconnect();
     };
   }, [session, loadAll]);
@@ -230,25 +255,56 @@ export default function AdminDashboardPage() {
 
   const navItems: Array<{ id: AdminModule; label: string; shortLabel: string; icon: any }> = [
     { id: 'revenue', label: 'Dashboard Doanh thu & Lãi', shortLabel: 'Doanh thu', icon: BarChart3 },
+    { id: 'report', label: 'Thống kê Ngày & Giao dịch', shortLabel: 'Báo cáo', icon: Receipt },
     { id: 'cogs', label: 'Giá vốn (COGS) & Margin', shortLabel: 'COGS', icon: Coins },
     { id: 'rbac', label: 'Tài khoản & Phân quyền', shortLabel: 'RBAC', icon: Users },
     { id: 'master', label: 'VietQR & Mã QR Bàn', shortLabel: 'VietQR', icon: CreditCard },
     { id: 'audit', label: 'Audit Log & Hệ thống', shortLabel: 'Audit', icon: ShieldCheck },
   ];
 
+  const adminSidebarGroups: SidebarNavGroup[] = [
+    {
+      id: 'adm-revenue',
+      label: 'Tổng quan & Báo cáo',
+      icon: BarChart3,
+      items: [
+        { id: 'revenue', label: 'Dashboard Doanh thu', icon: BarChart3 },
+        { id: 'report', label: 'Thống kê Ngày & Giao dịch', icon: Receipt },
+      ],
+    },
+    {
+      id: 'adm-finance',
+      label: 'Tài chính & Thanh toán',
+      icon: Coins,
+      items: [
+        { id: 'cogs', label: 'Giá vốn (COGS) & Margin', icon: Coins },
+        { id: 'master', label: 'VietQR & Mã QR Bàn', icon: CreditCard },
+      ],
+    },
+    {
+      id: 'adm-security',
+      label: 'Quản trị & Bảo mật',
+      icon: ShieldCheck,
+      items: [
+        { id: 'rbac', label: 'Tài khoản & Phân quyền', icon: Users },
+        { id: 'audit', label: 'Audit Log & Hệ thống', icon: ShieldCheck },
+      ],
+    },
+  ];
+
   const breakdown = dashboard?.paymentBreakdown || { CASH: 0, VIETQR: 0, CARD: 0, WALLET: 0 };
 
   return (
     <div className="flex min-h-screen bg-[#FAF7F2] text-[#231914]">
-      {/* SIDEBAR SOFT UI ICON RAIL CHO ADMIN (sticky h-screen, có Hồ sơ & Đăng xuất) */}
+      {/* SIDEBAR SOFT UI CÓ PHÓNG TO / THU NHỎ & BỌC NHÓM MODULE CHO ADMIN */}
       <SoftIconSidebar
         variant="dark"
         session={session}
-        items={navItems}
+        groups={adminSidebarGroups}
         activeId={activeModule}
         onSelect={(id) => setActiveModule(id as AdminModule)}
         extraLinks={[
-          { label: 'Xem khu Vận hành (Manager)', icon: LayoutGrid, to: '/manager' },
+          { label: 'Khu Vận hành (Manager)', icon: LayoutGrid, to: '/manager' },
           { label: 'Swagger API Docs', icon: ExternalLink, href: `${API_URL}/docs` },
         ]}
         onLogout={logout}
@@ -270,9 +326,6 @@ export default function AdminDashboardPage() {
               <h1 className="truncate font-display text-lg font-bold text-[#231914] sm:text-xl">
                 {navItems.find((n) => n.id === activeModule)?.label}
               </h1>
-              <p className="hidden text-xs text-[#746358] sm:block">
-                Không gian tài chính, giá vốn COGS &amp; quản trị hệ thống độc quyền của Chủ quán
-              </p>
             </div>
           </div>
 
@@ -575,6 +628,16 @@ export default function AdminDashboardPage() {
               </div>
             );
           })()}
+
+          {/* ================= THỐNG KÊ NGÀY, MÓN ĐÃ GỌI & LỊCH SỬ GIAO DỊCH ================= */}
+          {activeModule === 'report' && (
+            <DailySalesReportModule
+              token={session.token}
+              isAdmin={true}
+              refreshSignal={reportTick}
+              onFlash={flash}
+            />
+          )}
 
           {/* ================= MODULE 2: QUẢN LÝ GIÁ VỐN (COGS) & MARGIN ================= */}
           {activeModule === 'cogs' && (

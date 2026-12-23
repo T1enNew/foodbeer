@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 class ApiClient {
   static String get baseUrl {
@@ -13,9 +14,16 @@ class ApiClient {
 
   static String resolveImageUrl(String? url) {
     if (url == null || url.trim().isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) return '$baseUrl$url';
-    return '$baseUrl/$url';
+    final trimmed = url.trim();
+    if (trimmed.startsWith('http://localhost:4000/uploads/') ||
+        trimmed.startsWith('http://10.0.2.2:4000/uploads/') ||
+        trimmed.startsWith('http://127.0.0.1:4000/uploads/')) {
+      final idx = trimmed.indexOf('/uploads/');
+      return '$baseUrl${trimmed.substring(idx)}';
+    }
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+    if (trimmed.startsWith('/')) return '$baseUrl$trimmed';
+    return '$baseUrl/$trimmed';
   }
 
   String? token;
@@ -51,6 +59,39 @@ class ApiClient {
   Future<dynamic> delete(String path) async {
     final res = await http.delete(Uri.parse('$baseUrl$path'), headers: _headers());
     return _decode(res);
+  }
+
+  /// Upload ảnh từ thiết bị lên `/uploads/image`, trả về relative path `/uploads/...`
+  /// để đồng bộ hiển thị trên Web, iOS và Android.
+  Future<String> uploadImageFile(String filePath) async {
+    final uri = Uri.parse('$baseUrl/uploads/image');
+    final req = http.MultipartRequest('POST', uri);
+    if (token != null) {
+      req.headers['Authorization'] = 'Bearer $token';
+    }
+    final lower = filePath.toLowerCase();
+    final subtype = lower.endsWith('.png')
+        ? 'png'
+        : lower.endsWith('.webp')
+            ? 'webp'
+            : lower.endsWith('.gif')
+                ? 'gif'
+                : 'jpeg';
+    req.files.add(
+      await http.MultipartFile.fromPath(
+        'file',
+        filePath,
+        contentType: MediaType('image', subtype),
+      ),
+    );
+    final streamed = await req.send();
+    final res = await http.Response.fromStream(streamed);
+    final data = _decode(res) as Map<String, dynamic>;
+    final relPath = (data['path'] ?? data['url'] ?? '').toString();
+    if (relPath.isEmpty) {
+      throw Exception('Không nhận được đường dẫn ảnh từ máy chủ.');
+    }
+    return relPath;
   }
 
   dynamic _decode(http.Response res) {

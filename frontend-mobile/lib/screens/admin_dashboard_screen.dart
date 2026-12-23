@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import '../core/local_notification_service.dart';
+import '../core/realtime_socket_service.dart';
+import '../widgets/daily_sales_report_view.dart';
 import '../widgets/menu_manage_view.dart';
 import '../widgets/role_hub_widgets.dart';
 import '../widgets/web_chrome.dart';
 import '../widgets/zone_space_manager_sheet.dart';
+import 'notifications_screen.dart';
 import 'profile_screen.dart';
 
 /// Giao diện RIÊNG cho vai trò ADMIN (Chủ quán — Executive Portal) đồng bộ Web /admin:
@@ -39,6 +43,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<dynamic> _auditLogs = [];
   bool _loading = true;
   Timer? _poller;
+  Timer? _rtDebounce;
+  StreamSubscription<RealtimeEvent>? _rtSub;
 
   final _bankCodeCtrl = TextEditingController();
   final _bankAccCtrl = TextEditingController();
@@ -50,11 +56,36 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   void initState() {
     super.initState();
     _refresh();
-    _poller = Timer.periodic(const Duration(seconds: 8), (_) => _refresh(silent: true));
+    _rtSub = RealtimeSocketService.instance.stream.listen(_onRealtimeEvent);
+    _poller = Timer.periodic(const Duration(seconds: 30), (_) => _refresh(silent: true));
+  }
+
+  void _onRealtimeEvent(RealtimeEvent ev) {
+    if (!mounted) return;
+    if (ev.event == 'reservations:updated' && ev.payload is Map) {
+      final action = (ev.payload['action'] ?? '').toString();
+      final r = ev.payload['reservation'];
+      if (r is Map && action == 'created') {
+        final msg =
+            '${r['code']} • ${r['guestName']} (${r['guestCount']} khách • ${r['zone']})';
+        _snack('🔔 Đặt bàn mới: $msg');
+        LocalNotificationService.instance.showSystemBanner(
+          id: ('adm-res-${r['code']}').hashCode & 0x7fffffff,
+          title: 'Đặt bàn mới',
+          body: msg,
+        );
+      }
+    }
+    _rtDebounce?.cancel();
+    _rtDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) _refresh(silent: true);
+    });
   }
 
   @override
   void dispose() {
+    _rtSub?.cancel();
+    _rtDebounce?.cancel();
     _poller?.cancel();
     _bankCodeCtrl.dispose();
     _bankAccCtrl.dispose();
@@ -284,11 +315,65 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final fullName = (widget.user['fullName'] ?? widget.user['username'] ?? '').toString();
-    final initials = getCleanInitials(fullName, (widget.user['username'] ?? '').toString());
+
+    final bottomNav = WebBottomNavBar(
+      currentIndex: _activeModule == 'finance'
+          ? 1
+          : _activeModule == 'cogs'
+              ? 2
+              : _activeModule == 'users'
+                  ? 3
+                  : 0,
+      onTap: (idx) {
+        if (idx == 4) {
+          _openProfile();
+          return;
+        }
+        setState(() {
+          if (idx == 0) {
+            _activeModule = null;
+          } else if (idx == 1) {
+            _activeModule = 'finance';
+          } else if (idx == 2) {
+            _activeModule = 'cogs';
+          } else if (idx == 3) {
+            _activeModule = 'users';
+          }
+        });
+      },
+      items: const [
+        WebNavItem(
+          icon: Icons.dashboard_outlined,
+          activeIcon: Icons.dashboard_rounded,
+          label: 'Tổng quan',
+        ),
+        WebNavItem(
+          icon: Icons.bar_chart_outlined,
+          activeIcon: Icons.bar_chart_rounded,
+          label: 'Doanh thu',
+        ),
+        WebNavItem(
+          icon: Icons.inventory_2_outlined,
+          activeIcon: Icons.inventory_2_rounded,
+          label: 'COGS',
+        ),
+        WebNavItem(
+          icon: Icons.manage_accounts_outlined,
+          activeIcon: Icons.manage_accounts_rounded,
+          label: 'Tài khoản',
+        ),
+        WebNavItem(
+          icon: Icons.person_outline_rounded,
+          activeIcon: Icons.person_rounded,
+          label: 'Hồ sơ',
+        ),
+      ],
+    );
 
     if (_activeModule != null) {
       final titles = <String, List<String>>{
         'finance': ['Báo cáo Doanh thu & Lợi nhuận', 'Thực thu, COGS & Top món sinh lời'],
+        'report': ['Thống kê Ngày & Giao dịch', 'Doanh thu, món khách gọi & lịch sử thu'],
         'cogs': ['Thực đơn & Giá vốn COGS', 'Thêm/sửa giá bán, giá vốn & xóa món'],
         'users': ['Tài khoản & Phân quyền RBAC', 'Tạo nhân sự mới, khóa/mở khóa quyền'],
         'system': ['VietQR & Nhật ký Kiểm toán', 'Ngân hàng nhận tiền & Audit Log bất biến'],
@@ -309,7 +394,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ),
           body: _activeModule == 'finance'
               ? _buildFinanceTab()
-              : _activeModule == 'cogs'
+              : _activeModule == 'report'
+                  ? DailySalesReportView(
+                      api: widget.api,
+                      isAdmin: true,
+                      onSnack: _snack,
+                    )
+                  : _activeModule == 'cogs'
                   ? MenuManageView(
                       api: widget.api,
                       menuItems: _menu,
@@ -320,107 +411,284 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   : _activeModule == 'users'
                       ? _buildUsersTab()
                       : _buildSystemTab(),
+          bottomNavigationBar: bottomNav,
         ),
       );
     }
 
-    // MÀN HÌNH CHÍNH: ADMIN SOFT-UI ICON DASHBOARD
+    // MÀN HÌNH CHÍNH: ADMIN EXECUTIVE BRIEFING DASHBOARD
     final summary = (_dashboard?['summary'] as Map<String, dynamic>?) ?? {};
     final cogs = (_dashboard?['cogsSummary'] as Map<String, dynamic>?) ?? {};
+    final approvals = (_dashboard?['pendingApprovals'] as List? ?? []);
     final paid = (summary['paidRevenue'] ?? 0) as num;
     final provisional = (summary['provisionalRevenue'] ?? 0) as num;
     final totalCogs = (cogs['totalCogs'] ?? 0) as num;
     final grossProfit = (cogs['grossProfit'] ?? (paid - totalCogs)) as num;
+    final marginPct = paid > 0 ? ((grossProfit / paid) * 100).toStringAsFixed(1) : '0.0';
+    final occupiedTables = (summary['occupiedTables'] ?? 0) as num;
+    final totalTables = (summary['totalTables'] ?? 0) as num;
+
+    final lockedUsers = _users.where((u) => u['isActive'] == false).toList();
+    final soldOutMenu = _menu.where((m) => m['isAvailable'] == false).toList();
+    final lowMarginMenu = _menu.where((m) {
+      final p = (m['price'] ?? 0) as num;
+      final c = (m['costCogs'] ?? 0) as num;
+      return p > 0 && ((p - c) / p) < 0.35;
+    }).toList();
+
+    final notifications = <AppNotificationItem>[
+      ...approvals.map((a) => AppNotificationItem(
+            id: 'adm-adj-${a['id']}',
+            title: 'Ngoại lệ chờ phê duyệt (${a['type'] ?? 'Hủy/Giảm'})',
+            message: 'Lý do: ${a['reason'] ?? 'Đang chờ xử lý'}',
+            category: 'urgent',
+            timeLabel: 'Cần kiểm tra',
+            icon: Icons.warning_amber_rounded,
+            accentColor: FoodBeerColors.rose,
+            actionLabel: 'Audit Log',
+            onTap: () => setState(() => _activeModule = 'system'),
+          )),
+      if (lowMarginMenu.isNotEmpty)
+        AppNotificationItem(
+          id: 'adm-lowmargin',
+          title: '${lowMarginMenu.length} món có biên lợi nhuận dưới 35%',
+          message: lowMarginMenu
+              .take(3)
+              .map((m) => (m['name'] ?? '').toString())
+              .join(', '),
+          category: 'system',
+          timeLabel: 'Giá vốn COGS',
+          icon: Icons.trending_down_rounded,
+          accentColor: FoodBeerColors.amber,
+          actionLabel: 'Chỉnh COGS',
+          onTap: () => setState(() => _activeModule = 'cogs'),
+        ),
+      if (soldOutMenu.isNotEmpty)
+        AppNotificationItem(
+          id: 'adm-soldout',
+          title: '${soldOutMenu.length} món đang tạm ngừng bán',
+          message: soldOutMenu
+              .take(3)
+              .map((m) => (m['name'] ?? '').toString())
+              .join(', '),
+          category: 'system',
+          timeLabel: 'Thực đơn',
+          icon: Icons.no_meals_rounded,
+          accentColor: FoodBeerColors.terracotta,
+          actionLabel: 'Xem thực đơn',
+          onTap: () => setState(() => _activeModule = 'cogs'),
+        ),
+      if (lockedUsers.isNotEmpty)
+        AppNotificationItem(
+          id: 'adm-locked',
+          title: '${lockedUsers.length} tài khoản đang bị khóa quyền',
+          message: lockedUsers
+              .map((u) => (u['fullName'] ?? u['username'] ?? '').toString())
+              .join(', '),
+          category: 'schedule',
+          timeLabel: 'RBAC',
+          icon: Icons.lock_person_rounded,
+          accentColor: FoodBeerColors.espresso,
+          actionLabel: 'Quản lý TK',
+          onTap: () => setState(() => _activeModule = 'users'),
+        ),
+      ..._auditLogs.take(3).map((l) => AppNotificationItem(
+            id: 'adm-log-${l['id']}',
+            title: (l['action'] ?? 'Hoạt động hệ thống').toString(),
+            message:
+                '${l['actor']?['fullName'] ?? 'Hệ thống'} • ${l['entity'] ?? ''}',
+            category: 'system',
+            timeLabel: 'Audit Log',
+            icon: Icons.history_rounded,
+            accentColor: const Color(0xFF0284C7),
+            actionLabel: 'Chi tiết',
+            onTap: () => setState(() => _activeModule = 'system'),
+          )),
+    ];
+
+    void openNotifications() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NotificationsScreen(
+            roleLabel: 'ADMIN',
+            items: notifications,
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: WebRoleAppBar(
         roleEyebrow: 'ADMIN',
         subtitle: fullName,
-        avatarInitials: initials,
+        notificationCount: notifications.length,
+        onNotificationTap: openNotifications,
         onRefresh: _refresh,
-        onAvatarTap: _openProfile,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                 children: [
-                  HubCompactMetricsRow(
+                  // 1. Executive Financial Hero Card
+                  RoleBriefingHero(
+                    badgeText: 'CHỦ QUÁN • TÀI CHÍNH & COGS',
+                    title: '${vietnameseGreeting()}, $fullName!',
+                    subtitle:
+                        'Đang phục vụ $occupiedTables/$totalTables bàn • ${_users.length} tài khoản nhân sự đang quản lý.',
+                    gradientColors: const [Color(0xFF1C1410), Color(0xFF3E261B)],
+                    badgeAccent: const Color(0xFFFFB28F),
+                    highlightValue: formatVnd(grossProfit),
+                    highlightLabel: 'Lãi gộp • Biên $marginPct%',
                     metrics: [
-                      HubMetricItem(
-                        label: 'Thực thu',
-                        value: formatVnd(paid),
-                        color: FoodBeerColors.emerald,
-                      ),
-                      HubMetricItem(
-                        label: 'Lợi nhuận',
-                        value: formatVnd(grossProfit),
-                        color: FoodBeerColors.espresso,
-                      ),
-                      HubMetricItem(
-                        label: 'Tạm tính',
-                        value: formatVnd(provisional),
-                        color: FoodBeerColors.terracotta,
-                      ),
+                      HubMetricItem(label: 'Thực thu', value: formatVnd(paid)),
+                      HubMetricItem(label: 'Tạm tính', value: formatVnd(provisional)),
+                      HubMetricItem(label: 'Giá vốn', value: formatVnd(totalCogs)),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  RoleIconGridPanel(
-                    title: 'QUẢN TRỊ HỆ THỐNG',
-                    items: [
-                      RoleModuleCard(
-                        icon: Icons.bar_chart_rounded,
-                        title: 'Doanh thu',
+                  const SizedBox(height: 18),
+
+                  // 2. Cần Chủ quán chú ý hôm nay
+                  RoleSectionHeader(
+                    title: 'Cần Chủ quán chú ý',
+                    badge:
+                        '${approvals.length + lowMarginMenu.length + soldOutMenu.length} mục',
+                    actionLabel: 'Báo cáo lãi',
+                    onAction: () => setState(() => _activeModule = 'finance'),
+                  ),
+                  const SizedBox(height: 10),
+                  if (approvals.isNotEmpty) ...[
+                    RoleTaskTile(
+                      icon: Icons.gavel_rounded,
+                      accentColor: FoodBeerColors.rose,
+                      title: '${approvals.length} ngoại lệ Hủy / Giảm giá đang chờ',
+                      subtitle: 'Kiểm tra lịch sử ngoại lệ & bảo vệ biên lợi nhuận ca trực',
+                      trailingTag: 'Kiểm tra',
+                      onTap: () => setState(() => _activeModule = 'system'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (lowMarginMenu.isNotEmpty) ...[
+                    RoleTaskTile(
+                      icon: Icons.monetization_on_rounded,
+                      accentColor: FoodBeerColors.amber,
+                      title: '${lowMarginMenu.length} món có biên lãi dưới 35%',
+                      subtitle: lowMarginMenu
+                          .take(3)
+                          .map((m) => (m['name'] ?? '').toString())
+                          .join(' • '),
+                      trailingTag: 'Xem COGS',
+                      onTap: () => setState(() => _activeModule = 'cogs'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  RoleTaskTile(
+                    icon: Icons.people_alt_rounded,
+                    accentColor: FoodBeerColors.emerald,
+                    title:
+                        'Nhân sự & Phân quyền: ${_users.length - lockedUsers.length}/${_users.length} hoạt động',
+                    subtitle: lockedUsers.isEmpty
+                        ? 'Tất cả tài khoản phân quyền RBAC đang hoạt động bình thường'
+                        : '${lockedUsers.length} tài khoản đang bị khóa truy cập',
+                    trailingTag: 'RBAC',
+                    onTap: () => setState(() => _activeModule = 'users'),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 3. Hoạt động gần nhất (Audit Log)
+                  RoleSectionHeader(
+                    title: 'Hoạt động hệ thống gần nhất',
+                    actionLabel: 'Audit Log',
+                    onAction: () => setState(() => _activeModule = 'system'),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_auditLogs.isEmpty)
+                    RoleTaskTile(
+                      icon: Icons.shield_outlined,
+                      accentColor: FoodBeerColors.subtle,
+                      title: 'Chưa có nhật ký kiểm toán mới',
+                      subtitle: 'Mọi thao tác tài chính, hủy món và đổi cấu hình sẽ được ghi lại bất biến.',
+                      onTap: () => setState(() => _activeModule = 'system'),
+                    )
+                  else
+                    ..._auditLogs.take(3).map((l) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: RoleTaskTile(
+                            icon: Icons.verified_user_outlined,
+                            accentColor: const Color(0xFF0284C7),
+                            title: (l['action'] ?? 'SYSTEM').toString(),
+                            subtitle:
+                                '${l['actor']?['fullName'] ?? 'Hệ thống'} • ${l['entity'] ?? 'FoodBeer'}',
+                            onTap: () => setState(() => _activeModule = 'system'),
+                          ),
+                        )),
+
+                  const SizedBox(height: 14),
+
+                  RoleGroupedMenuCard(
+                    groups: [
+                      RoleMenuGroup(
+                        title: 'QUẢN TRỊ HỆ THỐNG',
+                        items: [
+                          RoleModuleCard(
+                            icon: Icons.bar_chart_rounded,
+                            title: 'Doanh thu',
+                            accentColor: FoodBeerColors.emerald,
+                            iconBgColor: const Color(0xFFECFDF5),
+                            onTap: () =>
+                                setState(() => _activeModule = 'finance'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.inventory_2_rounded,
+                            title: 'COGS & Món',
+                            accentColor: FoodBeerColors.terracotta,
+                            iconBgColor: FoodBeerColors.terracottaSoft,
+                            onTap: () => setState(() => _activeModule = 'cogs'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.manage_accounts_rounded,
+                            title: 'Tài khoản',
+                            accentColor: FoodBeerColors.espresso,
+                            iconBgColor: FoodBeerColors.cream,
+                            onTap: () => setState(() => _activeModule = 'users'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.photo_library_outlined,
+                            title: 'Khu vực',
+                            accentColor: const Color(0xFF0284C7),
+                            iconBgColor: const Color(0xFFF0F9FF),
+                            onTap: () => showZoneSpaceManagerSheet(
+                              context: context,
+                              api: widget.api,
+                              onSnack: _snack,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    footerActions: [
+                      RoleCompactFooterAction(
+                        icon: Icons.receipt_long_rounded,
+                        label: 'Báo cáo ngày',
                         accentColor: FoodBeerColors.emerald,
                         iconBgColor: const Color(0xFFECFDF5),
-                        onTap: () => setState(() => _activeModule = 'finance'),
+                        onTap: () => setState(() => _activeModule = 'report'),
                       ),
-                      RoleModuleCard(
-                        icon: Icons.inventory_2_rounded,
-                        title: 'COGS & Món',
-                        accentColor: FoodBeerColors.terracotta,
-                        iconBgColor: FoodBeerColors.terracottaSoft,
-                        onTap: () => setState(() => _activeModule = 'cogs'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.manage_accounts_rounded,
-                        title: 'Tài khoản',
-                        accentColor: FoodBeerColors.espresso,
-                        iconBgColor: FoodBeerColors.cream,
-                        onTap: () => setState(() => _activeModule = 'users'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.photo_library_outlined,
-                        title: 'Khu vực',
-                        accentColor: const Color(0xFF0284C7),
-                        iconBgColor: const Color(0xFFF0F9FF),
-                        onTap: () => showZoneSpaceManagerSheet(
-                          context: context,
-                          api: widget.api,
-                          onSnack: _snack,
-                        ),
-                      ),
-                      RoleModuleCard(
+                      RoleCompactFooterAction(
                         icon: Icons.admin_panel_settings_rounded,
-                        title: 'Hệ thống',
+                        label: 'Hệ thống & Log',
                         accentColor: FoodBeerColors.amber,
                         iconBgColor: const Color(0xFFFFFBEB),
                         onTap: () => setState(() => _activeModule = 'system'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.person_outline_rounded,
-                        title: 'Hồ sơ',
-                        accentColor: FoodBeerColors.muted,
-                        iconBgColor: FoodBeerColors.cream,
-                        onTap: _openProfile,
                       ),
                     ],
                   ),
                 ],
               ),
             ),
+      bottomNavigationBar: bottomNav,
     );
   }
 

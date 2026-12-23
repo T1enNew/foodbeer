@@ -117,6 +117,7 @@ enum ReservationStatus {
   CONFIRMED
   CHECKED_IN
   CANCELLED
+  NO_SHOW
 }
 
 model Branch {
@@ -165,8 +166,10 @@ model User {
   requestedAdj     ItemAdjustment[] @relation("RequestedAdj")
   approvedAdj      ItemAdjustment[] @relation("ApprovedAdj")
   shifts           Shift[]
-  schedules        StaffSchedule[]
-  auditLogs        AuditLog[]
+  schedules            StaffSchedule[]
+  auditLogs            AuditLog[]
+  notifications        UserNotification[]
+  assignedReservations Reservation[]      @relation("AssignedReservationStaff")
 }
 
 model Table {
@@ -184,6 +187,7 @@ model Table {
 
   sessions      TableSession[]
   quickRequests QuickRequest[]
+  reservations  Reservation[]
 
   @@unique([branchId, code])
 }
@@ -405,10 +409,18 @@ model Reservation {
   status         ReservationStatus @default(CONFIRMED)
   guestName      String
   guestPhone     String
-  guestCount     Int               @default(4)
-  zone           String            @default("Sân vườn")
-  reservedAt     DateTime
-  note           String?
+  guestCount      Int               @default(4)
+  zone            String            @default("Sân vườn")
+  assignedTableId String?
+  assignedTable   Table?            @relation(fields: [assignedTableId], references: [id], onDelete: SetNull)
+  assignedStaffId String?
+  assignedStaff   User?             @relation("AssignedReservationStaff", fields: [assignedStaffId], references: [id], onDelete: SetNull)
+  reservedAt         DateTime
+  holdUntil          DateTime?
+  extendedMinutes    Int               @default(0)
+  overdueAlertedAt   DateTime?
+  depositDisposition String?
+  note               String?
   preOrderTotal  Int               @default(0)
   depositAmount  Int               @default(0)
   depositPaidAt  DateTime?
@@ -450,4 +462,17 @@ model ZoneSpace {
   updatedAt    DateTime @updatedAt
 
   @@unique([branchId, name])
+}
+
+model UserNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  type      String   @default("SHIFT_ASSIGNED")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

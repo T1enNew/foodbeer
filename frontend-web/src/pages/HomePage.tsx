@@ -88,6 +88,12 @@ export default function HomePage() {
 
           <div className="flex items-center gap-2">
             <Link
+              to="/scan"
+              className="hidden items-center gap-1.5 rounded-full border border-[#E8DDD0] bg-white px-3.5 py-2 text-xs font-bold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F] sm:inline-flex"
+            >
+              Quét QR
+            </Link>
+            <Link
               to="/booking"
               className="inline-flex items-center gap-1.5 rounded-full bg-[#DC531F] px-4 py-2 text-xs font-bold text-white shadow-sm shadow-[#DC531F]/25 transition hover:bg-[#B94114] sm:px-5 sm:py-2.5"
             >
@@ -136,6 +142,13 @@ export default function HomePage() {
               >
                 Đặt bàn trực tuyến
               </Link>
+              <Link
+                to="/scan"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-xl bg-[#FCECE4] px-3 py-2 font-bold text-[#DC531F]"
+              >
+                Quét mã QR gọi món tại bàn
+              </Link>
             </nav>
           </div>
         )}
@@ -165,17 +178,23 @@ export default function HomePage() {
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
-                  to="/menu"
+                  to="/scan"
                   className="inline-flex items-center gap-2 rounded-xl bg-[#DC531F] px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#DC531F]/25 transition hover:bg-[#B94114]"
                 >
-                  Khám phá Thực đơn <ArrowRight className="h-4 w-4" />
+                  Quét QR gọi món <ArrowRight className="h-4 w-4" />
                 </Link>
-                <a
-                  href="#booking"
+                <Link
+                  to="/menu"
                   className="inline-flex items-center gap-2 rounded-xl border border-[#D8CBB9] bg-white/85 px-5 py-3.5 text-sm font-semibold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F]"
                 >
-                  <MapPin className="h-4 w-4 text-[#DC531F]" /> Ghé quán &amp; Đặt bàn
-                </a>
+                  Khám phá Thực đơn
+                </Link>
+                <Link
+                  to="/booking"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#D8CBB9] bg-white/85 px-5 py-3.5 text-sm font-semibold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F]"
+                >
+                  <MapPin className="h-4 w-4 text-[#DC531F]" /> Đặt bàn
+                </Link>
               </div>
 
               <div className="mt-8 grid grid-cols-3 gap-2.5 border-t border-[#E6DACB] pt-5 sm:gap-4 sm:pt-6">

@@ -23,6 +23,10 @@ import {
   saveStoredSession,
   StoredSession,
 } from '@/lib/api';
+import NotificationsDrawer, {
+  NotificationBellButton,
+  WebNotificationItem,
+} from '@/components/NotificationsDrawer';
 
 interface KdsItem {
   id: string;
@@ -67,6 +71,8 @@ export default function KdsPrinterPage() {
   const [printJobs, setPrintJobs] = useState<PrintJob[]>([]);
   const [selectedJob, setSelectedJob] = useState<PrintJob | null>(null);
   const [soundOn, setSoundOn] = useState(true);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [serverNotifications, setServerNotifications] = useState<any[]>([]);
 
   const login = async (u = username, p = password) => {
     try {
@@ -109,29 +115,54 @@ export default function KdsPrinterPage() {
 
   const loadAll = useCallback(async () => {
     if (!session) return;
-    const [kdsData, jobsData] = await Promise.all([
+    const [kdsData, jobsData, notifRes] = await Promise.all([
       apiFetch<KdsItem[]>(
         stationFilter === 'ALL' ? '/orders/kds' : `/orders/kds?station=${stationFilter}`,
       ),
       apiFetch<PrintJob[]>('/print/jobs?limit=25'),
+      apiFetch<{ unreadCount: number; items: any[] }>('/notifications/me', {
+        token: session.token,
+      }).catch(() => ({ unreadCount: 0, items: [] })),
     ]);
     setItems(kdsData);
     setPrintJobs(jobsData);
+    setServerNotifications(notifRes.items || []);
     setSelectedJob((curr) => curr ?? (jobsData.length > 0 ? jobsData[0] : null));
   }, [stationFilter, session]);
 
   useEffect(() => {
     if (!session) return;
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
     loadAll();
     const socket = createRealtimeSocket();
+    socket.on('connect', () => loadAll());
     socket.on('kds:updated', () => {
       playTing();
       loadAll();
     });
+    socket.on('order:updated', () => loadAll());
+    socket.on('reservations:updated', () => loadAll());
+    socket.on('schedules:updated', () => loadAll());
     socket.on('print:new', (job: PrintJob) => {
       playTing();
       setPrintJobs((prev) => [job, ...prev.slice(0, 24)]);
       setSelectedJob(job);
+    });
+    socket.on('notification:new', (payload: any) => {
+      if (payload?.userId === session.user.id && payload?.notification) {
+        const n = payload.notification;
+        playTing();
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            new Notification(n.title, { body: n.body });
+          } catch {
+            // ignore
+          }
+        }
+        loadAll();
+      }
     });
     return () => {
       socket.disconnect();
@@ -220,7 +251,7 @@ export default function KdsPrinterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#231914]">
+    <div className="min-h-screen bg-[#FAF7F2] pb-20 text-[#231914] lg:pb-0">
       <header className="no-print sticky top-0 z-20 border-b border-[#E8DDD0] bg-[#FAF7F2]/95 px-4 py-3.5 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -242,9 +273,6 @@ export default function KdsPrinterPage() {
                 KDS Bếp / Bar &amp;{' '}
                 <span className="font-hand text-2xl text-[#DC531F]">Máy in ảo 80mm</span>
               </h1>
-              <p className="text-xs text-[#746358]">
-                {session.user.role} — {session.user.fullName} • Xuất PDF chuẩn 80mm
-              </p>
             </div>
           </div>
 
@@ -281,6 +309,14 @@ export default function KdsPrinterPage() {
             >
               <Printer className="h-4 w-4" /> In thử 80mm
             </button>
+
+            <NotificationBellButton
+              count={
+                serverNotifications.filter((n) => !n.isRead).length +
+                items.filter((i) => i.status === 'SENT_TO_KITCHEN').length
+              }
+              onClick={() => setNotifOpen(true)}
+            />
 
             <button
               onClick={loadAll}
@@ -615,6 +651,144 @@ export default function KdsPrinterPage() {
           )}
         </section>
       </div>
+
+      {/* Bottom Navigation Bar đồng bộ Mobile cho KDS (< lg) */}
+      <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#E8DDD0] bg-white/95 px-2 py-1.5 backdrop-blur-md lg:hidden">
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setStationFilter('KITCHEN');
+              setMobilePane('kds');
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold transition ${
+              mobilePane === 'kds' && stationFilter === 'KITCHEN'
+                ? 'text-[#DC531F]'
+                : 'text-[#6B5A4E]'
+            }`}
+          >
+            <span
+              className={`rounded-full px-3 py-1 ${
+                mobilePane === 'kds' && stationFilter === 'KITCHEN' ? 'bg-[#FCECE4]' : ''
+              }`}
+            >
+              <Flame className="h-4 w-4" />
+            </span>
+            <span>Bếp nóng</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setStationFilter('BAR');
+              setMobilePane('kds');
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold transition ${
+              mobilePane === 'kds' && stationFilter === 'BAR'
+                ? 'text-[#DC531F]'
+                : 'text-[#6B5A4E]'
+            }`}
+          >
+            <span
+              className={`rounded-full px-3 py-1 ${
+                mobilePane === 'kds' && stationFilter === 'BAR' ? 'bg-[#FCECE4]' : ''
+              }`}
+            >
+              <Wine className="h-4 w-4" />
+            </span>
+            <span>Quầy Bar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobilePane('printer')}
+            className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold transition ${
+              mobilePane === 'printer' ? 'text-[#DC531F]' : 'text-[#6B5A4E]'
+            }`}
+          >
+            <span
+              className={`rounded-full px-3 py-1 ${
+                mobilePane === 'printer' ? 'bg-[#FCECE4]' : ''
+              }`}
+            >
+              <Printer className="h-4 w-4" />
+            </span>
+            <span>In 80mm</span>
+          </button>
+
+          <Link
+            to="/profile"
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-bold text-[#6B5A4E] transition hover:text-[#DC531F]"
+          >
+            <span className="rounded-full px-3 py-1">
+              <User className="h-4 w-4" />
+            </span>
+            <span>Hồ sơ</span>
+          </Link>
+        </div>
+      </nav>
+      <NotificationsDrawer
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        roleLabel="KDS BẾP/BAR"
+        items={[
+          ...serverNotifications.map(
+            (n): WebNotificationItem => ({
+              id: `srv-${n.id}`,
+              title: n.title || 'Thông báo lịch trực',
+              message: n.body || '',
+              category: 'schedule',
+              timeLabel: n.createdAt
+                ? new Date(n.createdAt).toLocaleTimeString('vi-VN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : 'Mới',
+              actionLabel: 'Đã xem',
+              onAction: () => {
+                apiFetch(`/notifications/${n.id}/read`, {
+                  method: 'PATCH',
+                  token: session.token,
+                }).catch(() => {});
+                loadAll();
+              },
+            }),
+          ),
+          ...items
+            .filter((i) => i.status === 'SENT_TO_KITCHEN')
+            .slice(0, 6)
+            .map(
+              (item): WebNotificationItem => ({
+                id: `kds-${item.id}`,
+                title: `Món mới: ${item.qty}x ${item.itemNameSnapshot}`,
+                message: `${item.batch.order.session.table.name} • ${
+                  item.stationSnapshot === 'BAR' ? 'Quầy Bar' : 'Bếp nóng'
+                }${item.note ? ` • Note: ${item.note}` : ''}`,
+                category: 'urgent',
+                timeLabel: 'Chờ làm',
+                actionLabel: 'Xem hàng đợi',
+                onAction: () => {
+                  setStationFilter(item.stationSnapshot);
+                  setMobilePane('kds');
+                },
+              }),
+            ),
+          ...printJobs.slice(0, 3).map(
+            (job): WebNotificationItem => ({
+              id: `prt-${job.id}`,
+              title: job.title,
+              message: `Trạm ${job.station} • ${job.type}`,
+              category: 'system',
+              timeLabel: 'Phiếu 80mm',
+              actionLabel: 'Xem phiếu',
+              onAction: () => {
+                setSelectedJob(job);
+                setMobilePane('printer');
+              },
+            }),
+          ),
+        ]}
+      />
     </div>
   );
 }

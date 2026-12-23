@@ -28,11 +28,7 @@ async function main() {
 
   const users = [
     { username: 'admin', fullName: 'Chủ quán (Admin)', role: Role.ADMIN },
-    { username: 'manager', fullName: 'Quản lý ca (Manager)', role: Role.MANAGER },
-    { username: 'staff1', fullName: 'Nguyễn Minh Anh (Phục vụ)', role: Role.STAFF },
-    { username: 'staff2', fullName: 'Trần Hoàng Nam (Phục vụ)', role: Role.STAFF },
-    { username: 'cashier1', fullName: 'Lê Thu Hà (Thu ngân)', role: Role.STAFF },
-    { username: 'kitchen', fullName: 'Bếp & Quầy Bar (KDS)', role: Role.KDS },
+    { username: 'manager', fullName: 'Quan Ly Tiến', role: Role.MANAGER },
   ];
 
   for (const u of users) {
@@ -212,98 +208,7 @@ async function main() {
     });
   }
 
-  // Mở sẵn Bàn 01 để bạn có thể quét/mở link QR đặt món test ngay lập tức
-  const ban01 = await prisma.table.findUnique({ where: { qrToken: 'qr-ban-01-fb26' } });
-  const staff1 = await prisma.user.findUnique({ where: { username: 'staff1' } });
-  if (ban01 && ban01.status === TableStatus.EMPTY) {
-    await prisma.table.update({
-      where: { id: ban01.id },
-      data: { status: TableStatus.OCCUPIED },
-    });
-    const session = await prisma.tableSession.create({
-      data: {
-        tableId: ban01.id,
-        openedById: staff1?.id,
-        guestCount: 4,
-        isActive: true,
-      },
-    });
-    await prisma.order.create({
-      data: {
-        sessionId: session.id,
-        orderNumber: 'FB-2026-0001',
-      },
-    });
-  }
-
-  // Seed lịch làm việc mẫu cho nhân viên để Manager test ngay
-  const scheduleCount = await prisma.staffSchedule.count();
-  if (scheduleCount === 0) {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    const allStaff = await prisma.user.findMany({
-      where: { role: { in: [Role.STAFF, Role.KDS] } },
-    });
-    const byUser = new Map(allStaff.map((u) => [u.username, u.id]));
-    const sampleSchedules = [
-      {
-        userId: byUser.get('staff1'),
-        workDate: todayStr,
-        shiftName: 'Ca Chiều',
-        startTime: '14:00',
-        endTime: '22:00',
-        note: 'Phụ trách khu Sân vườn',
-      },
-      {
-        userId: byUser.get('staff2'),
-        workDate: todayStr,
-        shiftName: 'Ca Tối',
-        startTime: '17:00',
-        endTime: '23:30',
-        note: 'Phụ trách Phòng lạnh & VIP',
-      },
-      {
-        userId: byUser.get('cashier1'),
-        workDate: todayStr,
-        shiftName: 'Ca Chiều',
-        startTime: '15:00',
-        endTime: '23:00',
-        note: 'Quầy thu ngân chính',
-      },
-      {
-        userId: byUser.get('kitchen'),
-        workDate: todayStr,
-        shiftName: 'Ca Tối',
-        startTime: '16:00',
-        endTime: '23:30',
-        note: 'Bếp nóng & Quầy Bar',
-      },
-      {
-        userId: byUser.get('staff1'),
-        workDate: tomorrow,
-        shiftName: 'Ca Sáng',
-        startTime: '09:30',
-        endTime: '17:30',
-        note: 'Mở quán & chuẩn bị bàn',
-      },
-    ].filter((s) => Boolean(s.userId));
-
-    for (const s of sampleSchedules) {
-      await prisma.staffSchedule.create({
-        data: {
-          branchId: branch.id,
-          userId: s.userId!,
-          workDate: s.workDate,
-          shiftName: s.shiftName,
-          startTime: s.startTime,
-          endTime: s.endTime,
-          note: s.note,
-        },
-      });
-    }
-  }
-
-  console.log('Seed completed successfully! Default login: admin / manager / staff1 / kitchen (password: 123456)');
+  console.log('Seed completed cleanly! Default accounts: admin / manager (password: 123456). All tables are EMPTY.');
 }
 
 main()

@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import '../core/api_client.dart';
+import '../core/realtime_socket_service.dart';
+import '../screens/qr_camera_scanner_screen.dart';
 
 /// Màn hình Khách quét QR đặt món tại bàn (đồng bộ 100% với /menu/:qrToken trên Web):
 /// - Chọn bàn (giả lập quét QR 0 PIN)
@@ -11,14 +15,12 @@ import '../core/api_client.dart';
 class GuestQrOrderView extends StatefulWidget {
   final ApiClient api;
   final List<dynamic> menuItems;
-  final List<dynamic> tables;
   final Future<void> Function() onRefreshParent;
 
   const GuestQrOrderView({
     super.key,
     required this.api,
     required this.menuItems,
-    required this.tables,
     required this.onRefreshParent,
   });
 
@@ -45,42 +47,135 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
   Timer? _poller;
   bool _placingOrder = false;
 
+  // Quét mã QR tại bàn
+  bool _connectingQr = false;
+  StreamSubscription<RealtimeEvent>? _rtSub;
+  Timer? _rtDebounce;
+
   @override
   void initState() {
     super.initState();
-    _autoSelectInitialTable();
-    _poller = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (_selectedQrToken != null) _loadPublicTable(_selectedQrToken!, silent: true);
+    _poller = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (_selectedQrToken != null) {
+        _loadPublicTable(_selectedQrToken!, silent: true);
+      }
+    });
+    _rtSub = RealtimeSocketService.instance.stream.listen((evt) {
+      if (evt.event == 'tables:updated' ||
+          evt.event == 'order:updated' ||
+          evt.event == 'kds:updated' ||
+          evt.event == 'menu:updated' ||
+          evt.event == 'connect') {
+        _rtDebounce?.cancel();
+        _rtDebounce = Timer(const Duration(milliseconds: 160), () {
+          if (!mounted) return;
+          if (_selectedQrToken != null) {
+            _loadPublicTable(_selectedQrToken!, silent: true);
+          } else {
+            widget.onRefreshParent();
+          }
+        });
+      }
     });
   }
 
   @override
-  void didUpdateWidget(covariant GuestQrOrderView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_selectedQrToken == null && widget.tables.isNotEmpty) {
-      _autoSelectInitialTable();
-    }
-  }
-
-  @override
   void dispose() {
+    _rtDebounce?.cancel();
+    _rtSub?.cancel();
     _undoTimer?.cancel();
     _poller?.cancel();
     super.dispose();
   }
 
-  void _autoSelectInitialTable() {
-    final activeTables = widget.tables.where((t) => t['status'] != 'DISABLED').toList();
-    if (activeTables.isEmpty) return;
-    // Ưu tiên chọn bàn đang có khách (QR đang mở), nếu không thì chọn bàn đầu tiên
-    final occupied = activeTables.where(
-      (t) => t['status'] == 'OCCUPIED' || t['status'] == 'WAITING_PAYMENT',
+  void _leaveTable() {
+    _undoTimer?.cancel();
+    setState(() {
+      _selectedQrToken = null;
+      _publicTableData = null;
+      _cartQty.clear();
+      _cartNotes.clear();
+      _pendingBatchId = null;
+      _undoDeadline = null;
+      _undoSecondsLeft = 0;
+      _subTab = 0;
+    });
+  }
+
+  String _extractQrToken(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.contains('/menu/')) {
+      return trimmed.split('/menu/').last.split(RegExp(r'[?#]')).first.trim();
+    }
+    return trimmed;
+  }
+
+  Future<void> _connectWithRawQr(String raw) async {
+    final tokenToTry = _extractQrToken(raw);
+    if (tokenToTry.isEmpty) {
+      _snack('Mã QR không hợp lệ. Hãy quét đúng mã QR đặt trên bàn của bạn.', error: true);
+      return;
+    }
+    setState(() => _connectingQr = true);
+    try {
+      final data =
+          await widget.api.get('/tables/public/$tokenToTry') as Map<String, dynamic>;
+      final table = data['table'] as Map<String, dynamic>?;
+      final status = (table?['status'] ?? 'EMPTY').toString();
+      if (status == 'DISABLED') {
+        _snack('Bàn này hiện đang tạm ngưng phục vụ.', error: true);
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _selectedQrToken = tokenToTry;
+          _publicTableData = data;
+          _cartQty.clear();
+          _cartNotes.clear();
+          _subTab = 0;
+        });
+      }
+    } catch (_) {
+      _snack(
+        'Không tìm thấy mã QR bàn hợp lệ. Hãy quét đúng mã QR đặt trên bàn của bạn.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _connectingQr = false);
+    }
+  }
+
+  Future<void> _openLiveCameraScanner() async {
+    final scanned = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const QrCameraScannerScreen()),
     );
-    final chosen = occupied.isNotEmpty ? occupied.first : activeTables.first;
-    final token = (chosen['qrToken'] ?? '').toString();
-    if (token.isNotEmpty) {
-      _selectedQrToken = token;
-      _loadPublicTable(token);
+    if (scanned != null && scanned.trim().isNotEmpty && mounted) {
+      await _connectWithRawQr(scanned);
+    }
+  }
+
+  Future<void> _scanQrFromGallery() async {
+    setState(() => _connectingQr = true);
+    MobileScannerController? tempCtrl;
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      tempCtrl = MobileScannerController();
+      final capture = await tempCtrl.analyzeImage(picked.path);
+      final val = capture?.barcodes.firstOrNull?.rawValue;
+      if (val != null && val.trim().isNotEmpty) {
+        if (mounted) await _connectWithRawQr(val);
+      } else {
+        _snack('Không đọc được mã QR từ ảnh vừa chọn.', error: true);
+      }
+    } catch (_) {
+      _snack('Không thể đọc mã QR từ ảnh trên thiết bị này. Hãy thử mở Camera hoặc dán mã QR.', error: true);
+    } finally {
+      await tempCtrl?.dispose();
+      if (mounted) setState(() => _connectingQr = false);
     }
   }
 
@@ -194,124 +289,6 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
     } catch (e) {
       _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
     }
-  }
-
-  Future<void> _pickTableSheet() async {
-    await widget.onRefreshParent();
-    if (!mounted) return;
-    final visibleTables = widget.tables.where((t) => t['status'] != 'DISABLED').toList();
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: FoodBeerColors.cream,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: FoodBeerColors.border,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Chọn bàn (Giả lập quét mã QR)',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: FoodBeerColors.espresso,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Bàn đang mở phiên sẽ cho phép đặt món 0 PIN ngay lập tức.',
-              style: TextStyle(fontSize: 12.5, color: FoodBeerColors.muted),
-            ),
-            const SizedBox(height: 14),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: visibleTables.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, idx) {
-                  final t = visibleTables[idx] as Map<String, dynamic>;
-                  final token = (t['qrToken'] ?? '').toString();
-                  final isOpen = t['status'] == 'OCCUPIED' || t['status'] == 'WAITING_PAYMENT';
-                  final selected = token == _selectedQrToken;
-                  return InkWell(
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      setState(() {
-                        _selectedQrToken = token;
-                        _cartQty.clear();
-                        _cartNotes.clear();
-                      });
-                      _loadPublicTable(token);
-                    },
-                    borderRadius: BorderRadius.circular(16),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: selected ? FoodBeerColors.terracotta : FoodBeerColors.border,
-                          width: selected ? 1.8 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.qr_code_2_rounded,
-                            color: isOpen ? FoodBeerColors.emerald : FoodBeerColors.subtle,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${t['name']} (${t['zone']})',
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: FoodBeerColors.espresso,
-                                  ),
-                                ),
-                                Text(
-                                  '${t['capacity']} chỗ • ${isOpen ? 'QR Đang mở — Gọi món 0 PIN' : 'Bàn trống — Chỉ xem thực đơn'}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: isOpen ? FoodBeerColors.emerald : FoodBeerColors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (selected)
-                            const Icon(Icons.check_circle, color: FoodBeerColors.terracotta, size: 20),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// Bottom Sheet Xem lại giỏ hàng & Ghi chú từng món trước khi xác nhận đặt
@@ -599,13 +576,251 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
     );
   }
 
+  /// Màn hình Quét mã QR bàn tối giản, gọn gàng & thoáng mắt (KHÔNG lộ danh sách bàn của khách khác!)
+  Widget _buildQrScanLandingScreen() {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 26, 20, 20),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: FoodBeerColors.border),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: FoodBeerColors.terracottaSoft,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: FoodBeerColors.terracotta.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.qr_code_scanner_rounded,
+                  size: 30,
+                  color: FoodBeerColors.terracotta,
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Quét mã QR bàn',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.2,
+                  color: FoodBeerColors.espresso,
+                ),
+              ),
+              const SizedBox(height: 5),
+              const Text(
+                'Hướng camera vào mã QR đặt trên bàn\nđể mở thực đơn gọi món trực tiếp.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: FoodBeerColors.muted,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton.icon(
+                  onPressed: _connectingQr ? null : _openLiveCameraScanner,
+                  icon: const Icon(Icons.camera_alt_rounded, size: 19),
+                  label: const Text(
+                    'Quét mã QR tại bàn',
+                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: FoodBeerColors.terracotta,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                height: 42,
+                child: OutlinedButton.icon(
+                  onPressed: _connectingQr ? null : _scanQrFromGallery,
+                  icon: const Icon(Icons.photo_library_outlined, size: 17),
+                  label: const Text(
+                    'Chọn ảnh mã QR từ thư viện',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: FoodBeerColors.espresso,
+                    backgroundColor: FoodBeerColors.cream,
+                    side: const BorderSide(color: FoodBeerColors.border),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Màn chờ realtime khi khách đã quét đúng QR bàn nhưng nhân viên chưa bấm Mở bàn (hoặc vừa đóng bàn)
+  Widget _buildWaitingForTableOpen(Map<String, dynamic>? table, String status) {
+    final isDisabled = status == 'DISABLED';
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (_selectedQrToken != null) await _loadPublicTable(_selectedQrToken!);
+      },
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: FoodBeerColors.border),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isDisabled
+                        ? const Color(0xFFFFF1F2)
+                        : const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: isDisabled
+                          ? const Color(0xFFFECDD3)
+                          : const Color(0xFFA7F3D0),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.circle,
+                        size: 7.5,
+                        color: isDisabled
+                            ? FoodBeerColors.rose
+                            : FoodBeerColors.emerald,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isDisabled
+                            ? 'Bàn đang tạm ngưng'
+                            : 'Realtime • Đang chờ nhân viên mở bàn',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: isDisabled
+                              ? FoodBeerColors.rose
+                              : FoodBeerColors.emerald,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: FoodBeerColors.terracottaSoft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(
+                    Icons.table_restaurant_rounded,
+                    size: 32,
+                    color: FoodBeerColors.terracotta,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  table != null
+                      ? 'Đã nhận diện ${table['name']} • ${table['zone']}'
+                      : 'Đang kết nối bàn...',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: FoodBeerColors.espresso,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isDisabled
+                      ? 'Bàn này hiện đang tạm ngưng phục vụ. Vui lòng liên hệ nhân viên để đổi bàn khác.'
+                      : 'Ngay khi nhân viên hoặc Quản lý bấm Mở bàn trên hệ thống, thực đơn gọi món sẽ tự động xuất hiện ngay tại đây mà không cần quét lại.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: FoodBeerColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _leaveTable,
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: const Text(
+                      'Quét mã QR bàn khác',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: FoodBeerColors.terracotta,
+                      side: const BorderSide(color: FoodBeerColors.border),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Chưa quét mã QR nào -> Luôn hiển thị màn hình Quét QR bàn (không tự vào Bàn 01 & không lộ list bàn)
+    if (_selectedQrToken == null) {
+      return _buildQrScanLandingScreen();
+    }
+
     final table = _publicTableData?['table'] as Map<String, dynamic>?;
     final order = _publicTableData?['activeOrder'] as Map<String, dynamic>?;
     final branch = _publicTableData?['branch'] as Map<String, dynamic>?;
     final status = (table?['status'] ?? 'EMPTY').toString();
     final canOrder = status == 'OCCUPIED' || status == 'WAITING_PAYMENT';
+
+    // Nếu bàn đã quét QR nhưng nhân viên CHƯA mở phiên (hoặc vừa đóng phiên) -> hiện màn chờ realtime, tự bung menu ngay khi mở!
+    if (!_loadingTable && !canOrder) {
+      return _buildWaitingForTableOpen(table, status);
+    }
 
     final cartCount = _cartQty.values.fold<int>(0, (a, b) => a + b);
     num cartTotal = 0;
@@ -685,14 +900,14 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
                       ),
                     ),
                     OutlinedButton(
-                      onPressed: _pickTableSheet,
+                      onPressed: _leaveTable,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: FoodBeerColors.terracotta,
                         side: const BorderSide(color: FoodBeerColors.border),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
-                      child: const Text('Đổi bàn', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: const Text('Quét lại', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ],
                 ),

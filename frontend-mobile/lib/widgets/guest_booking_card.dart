@@ -1645,23 +1645,20 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
             ? 'Đã xác nhận'
             : status == 'CHECKED_IN'
                 ? 'Đã nhận bàn'
-                : 'Đã hủy';
+                : status == 'NO_SHOW'
+                    ? 'Quá giờ (No-show)'
+                    : 'Đã hủy';
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isPreOrder ? const Color(0xFFFFF8F2) : FoodBeerColors.cream,
         borderRadius: BorderRadius.circular(18),
-        border: Border(
-          left: BorderSide(
-            color: isPreOrder
-                ? FoodBeerColors.terracotta
-                : FoodBeerColors.espresso,
-            width: 5,
-          ),
-          top: const BorderSide(color: FoodBeerColors.border),
-          right: const BorderSide(color: FoodBeerColors.border),
-          bottom: const BorderSide(color: FoodBeerColors.border),
+        border: Border.all(
+          color: isPreOrder
+              ? FoodBeerColors.terracotta.withValues(alpha: 0.45)
+              : FoodBeerColors.border,
+          width: 1.2,
         ),
       ),
       child: Column(
@@ -1820,7 +1817,7 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
               ),
             ),
           ],
-          if (status != 'CANCELLED' && status != 'CHECKED_IN') ...[
+          if (status != 'CANCELLED' && status != 'CHECKED_IN' && status != 'NO_SHOW') ...[
             const SizedBox(height: 10),
             Text(
               isPreOrder

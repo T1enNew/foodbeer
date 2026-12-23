@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
+import 'core/local_notification_service.dart';
 import 'screens/admin_dashboard_screen.dart';
 import 'screens/guest_shell.dart';
 import 'screens/kds_printer_screen.dart';
@@ -7,7 +8,9 @@ import 'screens/login_screen.dart';
 import 'screens/manager_workspace_screen.dart';
 import 'screens/staff_workspace_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await LocalNotificationService.instance.init();
   runApp(const FoodBeerApp());
 }
 

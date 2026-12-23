@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import '../core/local_notification_service.dart';
+import '../core/realtime_socket_service.dart';
 import '../widgets/manager_reservations_view.dart';
 import '../widgets/role_hub_widgets.dart';
-import '../widgets/table_widgets.dart';
 import '../widgets/web_chrome.dart';
+import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'table_detail_screen.dart';
+import 'zone_tables_screen.dart';
 
 /// Giao diện RIÊNG cho vai trò STAFF (Nhân viên phục vụ / Thu ngân):
 /// - Tab 0: Sơ đồ bàn trực quan (Mở bàn, Order hộ, Tạm tính 80mm, Thu tiền — KHÔNG có quyền thêm/xóa bàn)
@@ -38,18 +41,52 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
   List<dynamic> _requests = [];
   List<dynamic> _reservations = [];
   List<dynamic> _mySchedules = [];
+  List<dynamic> _serverNotifications = [];
   bool _loading = true;
   Timer? _poller;
+  Timer? _rtDebounce;
+  StreamSubscription<RealtimeEvent>? _rtSub;
 
   @override
   void initState() {
     super.initState();
     _refresh();
-    _poller = Timer.periodic(const Duration(seconds: 5), (_) => _refresh(silent: true));
+    _rtSub = RealtimeSocketService.instance.stream.listen(_onRealtimeEvent);
+    _poller = Timer.periodic(const Duration(seconds: 30), (_) => _refresh(silent: true));
+  }
+
+  void _onRealtimeEvent(RealtimeEvent ev) {
+    if (!mounted) return;
+    if (ev.event == 'reservations:updated' && ev.payload is Map) {
+      final action = (ev.payload['action'] ?? '').toString();
+      final r = ev.payload['reservation'];
+      if (r is Map && action == 'created') {
+        final msg =
+            '${r['code']} • ${r['guestName']} (${r['guestCount']} khách • ${r['zone']})';
+        _snack('🔔 Đặt bàn mới: $msg');
+        LocalNotificationService.instance.showSystemBanner(
+          id: ('stf-res-${r['code']}').hashCode & 0x7fffffff,
+          title: 'Đặt bàn mới',
+          body: msg,
+        );
+      }
+    } else if (ev.event == 'requests:updated' && ev.payload is Map) {
+      if (ev.payload['status'] == 'PENDING') {
+        final tbl = (ev.payload['table']?['name'] ?? 'Bàn').toString();
+        final type = (ev.payload['type'] ?? '').toString();
+        _snack('🔔 $tbl vừa gọi: $type');
+      }
+    }
+    _rtDebounce?.cancel();
+    _rtDebounce = Timer(const Duration(milliseconds: 120), () {
+      if (mounted) _refresh(silent: true);
+    });
   }
 
   @override
   void dispose() {
+    _rtSub?.cancel();
+    _rtDebounce?.cancel();
     _poller?.cancel();
     super.dispose();
   }
@@ -62,8 +99,19 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
       final reqs = await widget.api.get('/tables/quick-requests') as List<dynamic>;
       final me = await widget.api.get('/auth/me') as Map<String, dynamic>;
       List<dynamic> resList = _reservations;
+      List<dynamic> serverNotifs = _serverNotifications;
       try {
         resList = await widget.api.get('/reservations') as List<dynamic>;
+      } catch (_) {}
+      try {
+        final notifRes =
+            await widget.api.get('/notifications/me') as Map<String, dynamic>;
+        serverNotifs = (notifRes['items'] as List? ?? []);
+        final uid = (widget.user['id'] ?? '').toString();
+        if (uid.isNotEmpty) {
+          await LocalNotificationService.instance
+              .syncUserNotifications(uid, serverNotifs);
+        }
       } catch (_) {}
       if (mounted) {
         setState(() {
@@ -72,6 +120,7 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
           _requests = reqs;
           _reservations = resList;
           _mySchedules = (me['schedules'] as List? ?? []);
+          _serverNotifications = serverNotifs;
           _loading = false;
         });
       }
@@ -164,7 +213,62 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
         .where((r) => r['status'] == 'PENDING_DEPOSIT' || r['status'] == 'CONFIRMED')
         .length;
     final fullName = (widget.user['fullName'] ?? widget.user['username'] ?? '').toString();
-    final initials = getCleanInitials(fullName, (widget.user['username'] ?? '').toString());
+
+    final bottomNav = WebBottomNavBar(
+      currentIndex: _activeModule == 'floor'
+          ? 1
+          : _activeModule == 'reservations'
+              ? 2
+              : _activeModule == 'alerts'
+                  ? 3
+                  : 0,
+      onTap: (idx) {
+        if (idx == 4) {
+          _openProfile();
+          return;
+        }
+        setState(() {
+          if (idx == 0) {
+            _activeModule = null;
+          } else if (idx == 1) {
+            _activeModule = 'floor';
+          } else if (idx == 2) {
+            _activeModule = 'reservations';
+          } else if (idx == 3) {
+            _activeModule = 'alerts';
+          }
+        });
+      },
+      items: [
+        const WebNavItem(
+          icon: Icons.dashboard_outlined,
+          activeIcon: Icons.dashboard_rounded,
+          label: 'Tổng quan',
+        ),
+        const WebNavItem(
+          icon: Icons.grid_view_outlined,
+          activeIcon: Icons.grid_view_rounded,
+          label: 'Bàn',
+        ),
+        WebNavItem(
+          icon: Icons.calendar_today_outlined,
+          activeIcon: Icons.calendar_month_rounded,
+          label: 'Đặt bàn',
+          badge: activeResCount,
+        ),
+        WebNavItem(
+          icon: Icons.notifications_none_rounded,
+          activeIcon: Icons.notifications_active_rounded,
+          label: 'Xác nhận',
+          badge: alertCount,
+        ),
+        const WebNavItem(
+          icon: Icons.person_outline_rounded,
+          activeIcon: Icons.person_rounded,
+          label: 'Hồ sơ',
+        ),
+      ],
+    );
 
     if (_activeModule != null) {
       final titles = <String, List<String>>{
@@ -193,225 +297,405 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                   ? ManagerReservationsView(
                       api: widget.api,
                       reservations: _reservations,
+                      tables: _tables,
                       onRefresh: () => _refresh(),
                       onSnack: _snack,
                     )
                   : _activeModule == 'alerts'
                       ? _buildAlertsTab(pendingConfirm)
                       : _buildMyShiftTab(),
+          bottomNavigationBar: bottomNav,
         ),
       );
     }
 
-    // MÀN HÌNH CHÍNH: STAFF SOFT-UI ICON DASHBOARD
+    // MÀN HÌNH CHÍNH: STAFF BRIEFING DASHBOARD + CA TRỰC + ĐẦU VIỆC TẠI SÀN
     final activeTables = _tables.where((t) => t['status'] != 'DISABLED').toList();
     final occupied = activeTables
         .where((t) => t['status'] == 'OCCUPIED' || t['status'] == 'WAITING_PAYMENT')
         .length;
+    final waitingPayTables =
+        activeTables.where((t) => t['status'] == 'WAITING_PAYMENT').toList();
+
+    final todayStr = todayIsoDate();
+    final todayShifts = _mySchedules
+        .where((s) => (s['workDate'] ?? '').toString() == todayStr)
+        .toList();
+    final upcomingShifts = _mySchedules
+        .where((s) => (s['workDate'] ?? '').toString().compareTo(todayStr) > 0)
+        .toList()
+      ..sort((a, b) =>
+          (a['workDate'] ?? '').toString().compareTo((b['workDate'] ?? '').toString()));
+
+    final upcomingRes = _reservations
+        .where((r) => r['status'] == 'PENDING_DEPOSIT' || r['status'] == 'CONFIRMED')
+        .toList()
+      ..sort((a, b) =>
+          (a['reservedAt'] ?? '').toString().compareTo((b['reservedAt'] ?? '').toString()));
+
+    // Thông báo realtime cho Staff (gồm thông báo phân ca từ server + cảnh báo sàn)
+    final notifications = <AppNotificationItem>[
+      ..._serverNotifications.map((raw) {
+        final n = raw as Map<String, dynamic>;
+        final type = (n['type'] ?? '').toString();
+        final isDeleted = type == 'SHIFT_DELETED';
+        final dt = DateTime.tryParse((n['createdAt'] ?? '').toString())?.toLocal();
+        final timeStr = dt != null
+            ? '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')} • ${dt.day}/${dt.month}'
+            : 'Mới nhận';
+        return AppNotificationItem(
+          id: 'srv-${n['id']}',
+          title: (n['title'] ?? 'Thông báo lịch làm việc').toString(),
+          message: (n['body'] ?? '').toString(),
+          category: 'schedule',
+          timeLabel: timeStr,
+          initiallyRead: n['isRead'] == true,
+          icon: isDeleted
+              ? Icons.event_busy_rounded
+              : Icons.calendar_month_rounded,
+          accentColor:
+              isDeleted ? FoodBeerColors.rose : FoodBeerColors.terracotta,
+          actionLabel: 'Xem lịch ca',
+          onTap: () => setState(() => _activeModule = 'shifts'),
+        );
+      }),
+      ..._requests.map((r) => AppNotificationItem(
+            id: 'staff-req-${r['id']}',
+            title: '${r['table']?['name'] ?? 'Bàn'} đang gọi bạn!',
+            message: 'Khách yêu cầu: ${r['type'] ?? 'Hỗ trợ tại bàn'}',
+            category: 'urgent',
+            timeLabel: 'Ngay lúc này',
+            icon: Icons.ring_volume_rounded,
+            accentColor: FoodBeerColors.rose,
+            actionLabel: 'Xử lý ngay',
+            onTap: () => setState(() => _activeModule = 'alerts'),
+          )),
+      ...pendingConfirm.map((e) => AppNotificationItem(
+            id: 'staff-hv-${e['item']['id']}',
+            title: 'Xác nhận 1 chạm món giá cao',
+            message:
+                '${e['tableName']}: ${e['item']['qty']}x ${e['item']['itemNameSnapshot']}',
+            category: 'urgent',
+            timeLabel: 'Chờ thả bếp',
+            icon: Icons.verified_rounded,
+            accentColor: FoodBeerColors.terracotta,
+            actionLabel: 'Xác nhận',
+            onTap: () => setState(() => _activeModule = 'alerts'),
+          )),
+      ...waitingPayTables.map((t) => AppNotificationItem(
+            id: 'staff-pay-${t['id']}',
+            title: '${t['name']} đang chờ thanh toán',
+            message:
+                'Tạm tính: ${formatVnd((t['activeOrder']?['total'] ?? 0) as num)} • Khu ${t['zone']}',
+            category: 'urgent',
+            timeLabel: 'Thu tiền',
+            icon: Icons.payments_rounded,
+            accentColor: FoodBeerColors.amber,
+            actionLabel: 'Mở bàn',
+            onTap: () => _openTableDetail(t as Map<String, dynamic>),
+          )),
+      ...upcomingRes.take(3).map((r) => AppNotificationItem(
+            id: 'staff-res-${r['id']}',
+            title: 'Đón khách đặt bàn: ${r['guestName']}',
+            message:
+                '${r['guestCount']} khách • Khu ${r['zone']} • ${r['type'] == 'PRE_ORDER' ? 'Có đặt món trước' : 'Bàn thường'}',
+            category: 'booking',
+            timeLabel: 'Sắp đến',
+            icon: Icons.event_available_rounded,
+            accentColor: FoodBeerColors.emerald,
+            actionLabel: 'Xem lịch',
+            onTap: () => setState(() => _activeModule = 'reservations'),
+          )),
+      ...todayShifts.map((s) => AppNotificationItem(
+            id: 'staff-shift-${s['id']}',
+            title: 'Ca trực hôm nay: ${s['shiftName'] ?? 'Ca làm việc'}',
+            message: 'Khung giờ ${s['startTime']} – ${s['endTime']}',
+            category: 'schedule',
+            timeLabel: 'Hôm nay',
+            icon: Icons.schedule_rounded,
+            accentColor: FoodBeerColors.espresso,
+            actionLabel: 'Xem lịch ca',
+            onTap: () => setState(() => _activeModule = 'shifts'),
+          )),
+    ];
+
+    final unreadBellCount =
+        notifications.where((n) => !n.initiallyRead).length;
+
+    void openNotifications() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NotificationsScreen(
+            roleLabel: 'STAFF',
+            items: notifications,
+            onMarkRead: (id) async {
+              if (id.startsWith('srv-')) {
+                try {
+                  await widget.api
+                      .patch('/notifications/${id.substring(4)}/read', {});
+                  _refresh(silent: true);
+                } catch (_) {}
+              }
+            },
+            onMarkAllRead: () async {
+              try {
+                await widget.api.post('/notifications/read-all');
+                _refresh(silent: true);
+              } catch (_) {}
+            },
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: WebRoleAppBar(
         roleEyebrow: 'STAFF',
         subtitle: fullName,
-        avatarInitials: initials,
+        notificationCount: unreadBellCount,
+        onNotificationTap: openNotifications,
         onRefresh: _refresh,
-        onAvatarTap: _openProfile,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
                 children: [
-                  HubCompactMetricsRow(
+                  // 1. Hero Briefing Phục vụ
+                  RoleBriefingHero(
+                    badgeText: 'PHỤC VỤ TẠI SÀN',
+                    title: '${vietnameseGreeting()}, $fullName!',
+                    subtitle: alertCount > 0
+                        ? 'Có $alertCount yêu cầu từ bàn cần xác nhận ngay • ${waitingPayTables.length} bàn chờ thanh toán.'
+                        : 'Sàn đang hoạt động ổn định • Chúc bạn có một ca làm việc thật nhiều năng lượng!',
+                    gradientColors: const [Color(0xFF12372A), Color(0xFF1F5B45)],
+                    badgeAccent: const Color(0xFF6EE7B7),
                     metrics: [
                       HubMetricItem(
-                        label: 'Đang phục vụ',
+                        label: 'Bàn có khách',
                         value: '$occupied/${activeTables.length}',
-                        color: FoodBeerColors.emerald,
                       ),
                       HubMetricItem(
                         label: 'Cần xác nhận',
-                        value: '$alertCount',
-                        color: alertCount > 0 ? FoodBeerColors.rose : FoodBeerColors.espresso,
+                        value: '$alertCount mục',
                       ),
                       HubMetricItem(
                         label: 'Đặt bàn',
-                        value: '$activeResCount',
-                        color: FoodBeerColors.terracotta,
+                        value: '${upcomingRes.length} lịch',
                       ),
                     ],
                   ),
+                  const SizedBox(height: 18),
+
+                  // 2. Ca làm việc hôm nay & Sắp tới của nhân viên
+                  RoleSectionHeader(
+                    title: 'Lịch ca của bạn',
+                    badge: todayShifts.isNotEmpty ? 'Có ca hôm nay' : 'Lịch trực',
+                    actionLabel: 'Xem tất cả',
+                    onAction: () => setState(() => _activeModule = 'shifts'),
+                  ),
+                  const SizedBox(height: 10),
+                  if (todayShifts.isNotEmpty)
+                    ...todayShifts.map((s) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: RoleTaskTile(
+                            icon: Icons.access_time_filled_rounded,
+                            accentColor: FoodBeerColors.emerald,
+                            title: 'Hôm nay: ${s['shiftName'] ?? 'Ca làm việc'}',
+                            subtitle:
+                                'Giờ trực: ${s['startTime']} – ${s['endTime']}${(s['note'] ?? '').toString().isNotEmpty ? ' • ${s['note']}' : ''}',
+                            trailingTag: 'Đang trực',
+                            onTap: () => setState(() => _activeModule = 'shifts'),
+                          ),
+                        ))
+                  else if (upcomingShifts.isNotEmpty)
+                    RoleTaskTile(
+                      icon: Icons.calendar_month_rounded,
+                      accentColor: FoodBeerColors.espresso,
+                      title: 'Ca sắp tới: ${upcomingShifts.first['shiftName']}',
+                      subtitle:
+                          'Ngày ${upcomingShifts.first['workDate']} • ${upcomingShifts.first['startTime']} – ${upcomingShifts.first['endTime']}',
+                      trailingTag: 'Sắp tới',
+                      onTap: () => setState(() => _activeModule = 'shifts'),
+                    )
+                  else
+                    RoleTaskTile(
+                      icon: Icons.event_busy_rounded,
+                      accentColor: FoodBeerColors.amber,
+                      title: 'Chưa có lịch ca được phân hôm nay',
+                      subtitle: 'Liên hệ Quản lý ca nếu bạn cần cập nhật lịch làm việc.',
+                      onTap: () => setState(() => _activeModule = 'shifts'),
+                    ),
+
                   const SizedBox(height: 16),
-                  RoleIconGridPanel(
-                    title: 'CHỨC NĂNG PHỤC VỤ',
-                    items: [
-                      RoleModuleCard(
-                        icon: Icons.grid_view_rounded,
-                        title: 'Sơ đồ Bàn',
-                        onTap: () => setState(() => _activeModule = 'floor'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.notifications_active_rounded,
-                        title: 'Xác nhận',
-                        accentColor: FoodBeerColors.rose,
-                        iconBgColor: const Color(0xFFFFF1F2),
-                        badgeCount: alertCount,
-                        onTap: () => setState(() => _activeModule = 'alerts'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.event_available_rounded,
-                        title: 'Đặt bàn',
-                        accentColor: FoodBeerColors.emerald,
-                        iconBgColor: const Color(0xFFECFDF5),
-                        badgeCount: activeResCount,
-                        onTap: () => setState(() => _activeModule = 'reservations'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.calendar_month_rounded,
-                        title: 'Lịch ca',
-                        accentColor: FoodBeerColors.espresso,
-                        iconBgColor: FoodBeerColors.cream,
-                        onTap: () => setState(() => _activeModule = 'shifts'),
-                      ),
-                      RoleModuleCard(
-                        icon: Icons.person_outline_rounded,
-                        title: 'Hồ sơ',
-                        accentColor: FoodBeerColors.terracotta,
-                        iconBgColor: FoodBeerColors.terracottaSoft,
-                        onTap: _openProfile,
+
+                  // 3. Việc cần làm ngay tại sàn
+                  RoleSectionHeader(
+                    title: 'Cần xử lý ngay tại sàn',
+                    badge: (alertCount + waitingPayTables.length) > 0
+                        ? '${alertCount + waitingPayTables.length} việc'
+                        : 'Sạch việc',
+                  ),
+                  const SizedBox(height: 10),
+                  if (_requests.isNotEmpty) ...[
+                    RoleTaskTile(
+                      icon: Icons.notifications_active_rounded,
+                      accentColor: FoodBeerColors.rose,
+                      title: '${_requests.length} bàn đang gọi hỗ trợ',
+                      subtitle: _requests
+                          .take(3)
+                          .map((r) => '${r['table']?['name'] ?? 'Bàn'}: ${r['type']}')
+                          .join(' • '),
+                      trailingTag: 'Phục vụ',
+                      onTap: () => setState(() => _activeModule = 'alerts'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (pendingConfirm.isNotEmpty) ...[
+                    RoleTaskTile(
+                      icon: Icons.verified_user_rounded,
+                      accentColor: FoodBeerColors.terracotta,
+                      title: '${pendingConfirm.length} món giá cao chờ xác nhận bếp',
+                      subtitle: pendingConfirm
+                          .take(2)
+                          .map((e) =>
+                              '${e['tableName']}: ${e['item']['qty']}x ${e['item']['itemNameSnapshot']}')
+                          .join(' • '),
+                      trailingTag: '1 chạm',
+                      onTap: () => setState(() => _activeModule = 'alerts'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (waitingPayTables.isNotEmpty) ...[
+                    RoleTaskTile(
+                      icon: Icons.payments_rounded,
+                      accentColor: FoodBeerColors.amber,
+                      title: '${waitingPayTables.length} bàn đang chờ thu tiền',
+                      subtitle: waitingPayTables
+                          .map((t) =>
+                              '${t['name']} (${formatVnd((t['activeOrder']?['total'] ?? 0) as num)})')
+                          .join(' • '),
+                      trailingTag: 'Mở bàn',
+                      onTap: () => _openTableDetail(
+                          waitingPayTables.first as Map<String, dynamic>),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (_requests.isEmpty &&
+                      pendingConfirm.isEmpty &&
+                      waitingPayTables.isEmpty)
+                    RoleTaskTile(
+                      icon: Icons.thumb_up_alt_rounded,
+                      accentColor: FoodBeerColors.emerald,
+                      title: 'Không có yêu cầu gấp nào đang chờ',
+                      subtitle: 'Mở Sơ đồ bàn để theo dõi khách đang ăn hoặc mở bàn mới.',
+                      onTap: () => setState(() => _activeModule = 'floor'),
+                    ),
+
+                  const SizedBox(height: 16),
+
+                  // 4. Khách đặt bàn sắp đến
+                  RoleSectionHeader(
+                    title: 'Khách đặt bàn sắp tới',
+                    badge: '${upcomingRes.length}',
+                    actionLabel: 'Xem hết',
+                    onAction: () => setState(() => _activeModule = 'reservations'),
+                  ),
+                  const SizedBox(height: 10),
+                  if (upcomingRes.isEmpty)
+                    RoleTaskTile(
+                      icon: Icons.event_available_rounded,
+                      accentColor: FoodBeerColors.subtle,
+                      title: 'Chưa có lịch hẹn đón khách mới',
+                      subtitle: 'Lịch đặt bàn của khách sẽ hiển thị tự động tại đây.',
+                      onTap: () => setState(() => _activeModule = 'reservations'),
+                    )
+                  else
+                    ...upcomingRes.take(2).map((r) {
+                      final isPre = r['type'] == 'PRE_ORDER';
+                      final dt = DateTime.tryParse((r['reservedAt'] ?? '').toString())?.toLocal();
+                      final timeStr = dt != null
+                          ? '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}'
+                          : '';
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: RoleTaskTile(
+                          icon: Icons.event_seat_rounded,
+                          accentColor:
+                              isPre ? FoodBeerColors.terracotta : FoodBeerColors.emerald,
+                          title: '${r['guestName']} • ${r['guestCount']} khách ($timeStr)',
+                          subtitle:
+                              'Chuẩn bị khu ${r['zone']} • ${isPre ? 'Có đặt món trước' : 'Bàn thường'}',
+                          trailingTag: 'Đón khách',
+                          onTap: () => setState(() => _activeModule = 'reservations'),
+                        ),
+                      );
+                    }),
+
+                  const SizedBox(height: 14),
+
+                  RoleGroupedMenuCard(
+                    groups: [
+                      RoleMenuGroup(
+                        title: 'CHỨC NĂNG PHỤC VỤ',
+                        items: [
+                          RoleModuleCard(
+                            icon: Icons.grid_view_rounded,
+                            title: 'Sơ đồ Bàn',
+                            onTap: () => setState(() => _activeModule = 'floor'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.notifications_active_rounded,
+                            title: 'Xác nhận',
+                            accentColor: FoodBeerColors.rose,
+                            iconBgColor: const Color(0xFFFFF1F2),
+                            badgeCount: alertCount,
+                            onTap: () => setState(() => _activeModule = 'alerts'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.event_available_rounded,
+                            title: 'Đặt bàn',
+                            accentColor: FoodBeerColors.emerald,
+                            iconBgColor: const Color(0xFFECFDF5),
+                            badgeCount: activeResCount,
+                            onTap: () =>
+                                setState(() => _activeModule = 'reservations'),
+                          ),
+                          RoleModuleCard(
+                            icon: Icons.calendar_month_rounded,
+                            title: 'Lịch ca',
+                            accentColor: FoodBeerColors.espresso,
+                            iconBgColor: FoodBeerColors.cream,
+                            onTap: () => setState(() => _activeModule = 'shifts'),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ],
               ),
             ),
+      bottomNavigationBar: bottomNav,
     );
   }
 
   Widget _buildFloorTab() {
-    final activeTables = _tables.where((t) => t['status'] != 'DISABLED').toList();
-    final grouped = <String, List<Map<String, dynamic>>>{};
-    for (final raw in activeTables) {
-      final t = raw as Map<String, dynamic>;
-      final z = (t['zone'] ?? 'Khu chung').toString();
-      grouped.putIfAbsent(z, () => []).add(t);
-    }
-
-    final occupied = activeTables
-        .where((t) => t['status'] == 'OCCUPIED' || t['status'] == 'WAITING_PAYMENT')
-        .length;
-
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: FoodBeerColors.border),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Đang phục vụ: $occupied/${activeTables.length} bàn',
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    color: FoodBeerColors.espresso,
-                  ),
-                ),
-                const Text(
-                  'Bấm vào bàn để thao tác',
-                  style: TextStyle(fontSize: 12, color: FoodBeerColors.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          ...grouped.entries.map((entry) {
-            final zoneTables = entry.value;
-            final activeInZone = zoneTables
-                .where((t) => t['status'] == 'OCCUPIED' || t['status'] == 'WAITING_PAYMENT')
-                .length;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF5EFE6),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: FoodBeerColors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: FoodBeerColors.terracotta,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        entry.key,
-                        style: const TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                          color: FoodBeerColors.espresso,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(99),
-                        ),
-                        child: Text(
-                          '$activeInZone/${zoneTables.length} có khách',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: FoodBeerColors.muted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 0.96,
-                    ),
-                    itemCount: zoneTables.length,
-                    itemBuilder: (_, idx) {
-                      final t = zoneTables[idx];
-                      return VisualTableCard(
-                        table: t,
-                        onTap: () => _openTableDetail(t),
-                      );
-                    },
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
+    final existingZones = _tables
+        .map((t) => (t['zone'] ?? 'Khu chung').toString())
+        .toSet()
+        .toList();
+    return CompactFloorOverview(
+      api: widget.api,
+      tables: _tables,
+      zones: const [],
+      menu: _menu,
+      existingZones: existingZones,
+      canManageTables: false,
+      onRefresh: () => _refresh(),
+      onOpenTable: _openTableDetail,
+      onSnack: _snack,
     );
   }
 

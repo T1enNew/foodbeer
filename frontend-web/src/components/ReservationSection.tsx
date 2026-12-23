@@ -84,7 +84,7 @@ interface ReservationData {
   id: string;
   code: string;
   type: 'STANDARD' | 'PRE_ORDER';
-  status: 'PENDING_DEPOSIT' | 'CONFIRMED' | 'CHECKED_IN' | 'CANCELLED';
+  status: 'PENDING_DEPOSIT' | 'CONFIRMED' | 'CHECKED_IN' | 'CANCELLED' | 'NO_SHOW';
   guestName: string;
   guestPhone: string;
   guestCount: number;
@@ -143,6 +143,8 @@ function statusBadge(status: ReservationData['status']) {
       return { label: 'Đã xác nhận', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
     case 'CHECKED_IN':
       return { label: 'Đã nhận bàn', cls: 'bg-sky-100 text-sky-800 border-sky-200' };
+    case 'NO_SHOW':
+      return { label: 'Quá giờ (No-show)', cls: 'bg-zinc-200 text-zinc-700 border-zinc-300' };
     case 'CANCELLED':
       return { label: 'Đã hủy', cls: 'bg-rose-100 text-rose-800 border-rose-200' };
   }
@@ -478,7 +480,7 @@ export default function ReservationSection({
             </div>
           </div>
 
-          {res.status !== 'CANCELLED' && res.status !== 'CHECKED_IN' && (
+          {res.status !== 'CANCELLED' && res.status !== 'CHECKED_IN' && res.status !== 'NO_SHOW' && (
             <button
               type="button"
               disabled={!res.canSelfCancel || cancellingCode === res.code}

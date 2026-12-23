@@ -1,7 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Role, ScheduleStatus } from '@prisma/client';
-import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt.guard';
 import { Roles } from '../auth/roles.decorator';
 import { AdminService } from './admin.service';
@@ -71,7 +72,67 @@ class CreateScheduleDto {
   note?: string;
 }
 
+class CreateBulkScheduleDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  userIds: string[];
+
+  @IsString()
+  workDate: string;
+
+  @IsString()
+  shiftName: string;
+
+  @IsString()
+  startTime: string;
+
+  @IsString()
+  endTime: string;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
+class ImportScheduleRowDto {
+  @IsString()
+  username: string;
+
+  @IsString()
+  workDate: string;
+
+  @IsString()
+  shiftName: string;
+
+  @IsString()
+  startTime: string;
+
+  @IsString()
+  endTime: string;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
+class ImportSchedulesDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => ImportScheduleRowDto)
+  rows: ImportScheduleRowDto[];
+}
+
 class UpdateScheduleDto {
+  @IsOptional()
+  @IsString()
+  userId?: string;
+
+  @IsOptional()
+  @IsString()
+  workDate?: string;
+
   @IsOptional()
   @IsString()
   shiftName?: string;
@@ -128,6 +189,16 @@ export class AdminController {
     return this.adminService.getDashboard(req.user.role);
   }
 
+  @Get('daily-report')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  getDailyReport(
+    @Req() req: any,
+    @Query('range') range?: string,
+    @Query('date') date?: string,
+  ) {
+    return this.adminService.getDailyReport(req.user.role, range, date);
+  }
+
   @Get('orders')
   @Roles(Role.ADMIN, Role.MANAGER)
   listOrders(@Query('limit') limit?: string) {
@@ -162,6 +233,18 @@ export class AdminController {
   @Roles(Role.ADMIN, Role.MANAGER)
   createSchedule(@Body() dto: CreateScheduleDto, @Req() req: any) {
     return this.adminService.createSchedule(dto, req.user);
+  }
+
+  @Post('schedules/bulk')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  createBulkSchedules(@Body() dto: CreateBulkScheduleDto, @Req() req: any) {
+    return this.adminService.createBulkSchedules(dto, req.user);
+  }
+
+  @Post('schedules/import')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  importSchedules(@Body() dto: ImportSchedulesDto, @Req() req: any) {
+    return this.adminService.importSchedules(dto.rows, req.user);
   }
 
   @Patch('schedules/:id')

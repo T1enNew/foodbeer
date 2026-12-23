@@ -33,8 +33,9 @@ class UpdateQuickRequestDto {
 }
 
 class CreateTableDto {
+  @IsOptional()
   @IsString()
-  code: string;
+  code?: string;
 
   @IsString()
   name: string;
@@ -106,6 +107,14 @@ export class TablesController {
   @Roles(Role.ADMIN, Role.MANAGER)
   regenerateQr(@Param('id') id: string, @Req() req: any) {
     return this.tablesService.regenerateQrToken(id, req.user);
+  }
+
+  @Post(':id/print-qr')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  printQr(@Param('id') id: string, @Body() body: { originUrl?: string }, @Req() req: any) {
+    return this.tablesService.dispatchQrPrintTicket(id, req.user, body?.originUrl);
   }
 
   @Delete(':id')

@@ -92,6 +92,45 @@ class UpdateReservationStatusDto {
   reason?: string;
 }
 
+class AssignReservationTableDto {
+  @IsOptional()
+  @IsString()
+  tableId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  assignedStaffId?: string | null;
+}
+
+class CheckInReservationDto {
+  @IsOptional()
+  @IsString()
+  tableId?: string;
+}
+
+class ExtendHoldDto {
+  @IsInt()
+  @Min(5)
+  @Max(120)
+  minutes: number;
+}
+
+class ReleaseTableDto {
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
+class MarkNoShowDto {
+  @IsOptional()
+  @IsString()
+  depositDisposition?: 'FORFEITED' | 'PARTIAL_REFUND' | 'REFUNDED';
+
+  @IsOptional()
+  @IsString()
+  reason?: string;
+}
+
 @ApiTags('Reservations (Đặt bàn & Đặt món trước kèm cọc VietQR)')
 @Controller('reservations')
 export class ReservationsController {
@@ -141,5 +180,75 @@ export class ReservationsController {
     @Req() req: any,
   ) {
     return this.reservationsService.updateStatusByStaff(id, dto.status, req.user, dto.reason);
+  }
+
+  // Internal — Xếp khách đặt bàn vào bàn cụ thể để giữ chỗ + tùy chọn gán nhân viên phụ trách
+  @Patch(':id/assign-table')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  assignTable(
+    @Param('id') id: string,
+    @Body() dto: AssignReservationTableDto,
+    @Req() req: any,
+  ) {
+    return this.reservationsService.assignTable(
+      id,
+      dto.tableId ?? null,
+      dto.assignedStaffId,
+      req.user,
+    );
+  }
+
+  // Internal — Check-in khách nhận bàn: mở bàn, đổ món đặt trước vào Batch #1, gửi bếp & khấu trừ cọc VietQR
+  @Post(':id/check-in')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  checkIn(
+    @Param('id') id: string,
+    @Body() dto: CheckInReservationDto,
+    @Req() req: any,
+  ) {
+    return this.reservationsService.checkInReservation(id, dto?.tableId, req.user);
+  }
+
+  // Internal — Gia hạn giữ bàn (+15p / +30p) khi khách gọi báo đến trễ
+  @Patch(':id/extend-hold')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  extendHold(
+    @Param('id') id: string,
+    @Body() dto: ExtendHoldDto,
+    @Req() req: any,
+  ) {
+    return this.reservationsService.extendHold(id, dto.minutes, req.user);
+  }
+
+  // Internal — Nhả bàn vật lý nhưng bảo lưu đơn & tiền cọc (khi khách đến muộn hẳn)
+  @Post(':id/release-table')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  releaseTable(
+    @Param('id') id: string,
+    @Body() dto: ReleaseTableDto,
+    @Req() req: any,
+  ) {
+    return this.reservationsService.releaseTablePreserveDeposit(id, req.user, dto?.reason);
+  }
+
+  // Internal — Xác nhận khách không đến (NO_SHOW), nhả bàn & chốt phương án xử lý cọc
+  @Post(':id/no-show')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Roles(Role.ADMIN, Role.MANAGER)
+  markNoShow(
+    @Param('id') id: string,
+    @Body() dto: MarkNoShowDto,
+    @Req() req: any,
+  ) {
+    return this.reservationsService.markNoShow(id, req.user, dto);
   }
 }

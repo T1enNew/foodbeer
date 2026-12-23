@@ -57,6 +57,8 @@ interface TableContext {
     subtotal: number;
     discount: number;
     total: number;
+    paidAmount?: number;
+    remainingDue?: number;
     preBillPrintedAt: string | null;
     vietQrUrl: string;
     batches: Array<{
@@ -124,6 +126,7 @@ export default function CustomerQrPage() {
     const refresh = () => loadData();
     socket.on('tables:updated', refresh);
     socket.on('order:updated', refresh);
+    socket.on('kds:updated', refresh);
     socket.on('menu:updated', refresh);
     return () => {
       socket.disconnect();
@@ -249,14 +252,16 @@ export default function CustomerQrPage() {
   };
 
   const simulateVietQrPayment = async () => {
-    if (!ctx?.activeOrder || ctx.activeOrder.total <= 0) return;
+    if (!ctx?.activeOrder) return;
+    const due = ctx.activeOrder.remainingDue ?? ctx.activeOrder.total;
+    if (due <= 0) return;
     try {
-      const txId = `MOCK-${ctx.activeOrder.orderNumber}`;
+      const txId = `MOCK-${ctx.activeOrder.orderNumber}-${Date.now()}`;
       const res = await apiFetch<any>('/payments/webhook/vietqr', {
         method: 'POST',
         body: JSON.stringify({
           orderNumber: ctx.activeOrder.orderNumber,
-          amount: ctx.activeOrder.total,
+          amount: due,
           transactionId: txId,
         }),
       });
@@ -397,25 +402,38 @@ export default function CustomerQrPage() {
           </div>
         )}
 
-        {/* Khóa QR Lớp 1 khi bàn TRỐNG */}
+        {/* Chờ nhân viên mở phiên bàn — tự động mở thực đơn realtime ngay khi bàn được mở */}
         {!ctx.table.canOrder && (
-          <div className="mb-5 rounded-2xl border border-[#DC531F]/30 bg-[#FCECE4] p-4 text-sm text-[#7A2D10]">
+          <div className="mb-5 rounded-3xl border border-[#DC531F]/30 bg-[#FCECE4] p-5 text-sm text-[#7A2D10]">
             {ctx.table.status === 'DISABLED' ? (
               <>
-                <p className="font-bold">Bàn này đang tạm ngưng phục vụ / bảo trì</p>
+                <p className="font-bold">Bàn này đang tạm ngưng phục vụ</p>
                 <p className="mt-1 text-xs opacity-90">
-                  Vui lòng liên hệ nhân viên để được sắp xếp bàn khác. Bạn vẫn có thể xem trước thực
-                  đơn bên dưới.
+                  Vui lòng liên hệ nhân viên để được sắp xếp bàn khác hoặc quét lại mã QR bàn mới.
                 </p>
               </>
             ) : (
-              <>
-                <p className="font-bold">Bàn đang ở trạng thái TRỐNG (Khóa QR tự động — 0 PIN)</p>
-                <p className="mt-1 text-xs opacity-90">
-                  Bạn có thể xem thực đơn thoải mái. Nút đặt món sẽ mở ngay khi nhân viên bấm{' '}
-                  <b>Mở bàn</b> trên App Nhân viên hoặc trang Quản lý.
-                </p>
-              </>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700">
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                    Realtime • Đang chờ nhân viên mở bàn
+                  </div>
+                  <p className="mt-2 font-bold text-[#231914]">
+                    Đã nhận diện {ctx.table.name} ({ctx.table.zone})
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#7A2D10]/90">
+                    Ngay khi nhân viên bấm <b>Mở bàn</b>, thực đơn gọi món sẽ tự động mở khóa tại
+                    đây mà không cần quét lại.
+                  </p>
+                </div>
+                <Link
+                  to="/scan"
+                  className="shrink-0 rounded-xl bg-white px-3.5 py-2 text-xs font-extrabold text-[#DC531F] shadow-xs ring-1 ring-[#DC531F]/25 hover:bg-[#DC531F] hover:text-white"
+                >
+                  Quét bàn khác
+                </Link>
+              </div>
             )}
           </div>
         )}
@@ -499,7 +517,7 @@ export default function CustomerQrPage() {
           </div>
         )}
 
-        {tab === 'menu' ? (
+        {!ctx.table.canOrder ? null : tab === 'menu' ? (
           <>
             {/* Tiêu đề Editorial Menu */}
             <div className="mb-4 flex items-end justify-between">
@@ -703,13 +721,33 @@ export default function CustomerQrPage() {
                   </div>
                 </div>
 
-                {ctx.activeOrder.total > 0 && (
+                {(ctx.activeOrder.remainingDue ?? ctx.activeOrder.total) > 0 && (
                   <div className={`rounded-3xl border p-6 text-center ${cardCls}`}>
                     <h3 className="font-display text-xl font-bold">
                       Thanh toán{' '}
                       <span className="font-hand text-3xl text-[#DC531F]">VietQR</span> Tự động
                     </h3>
-                    <p className={`mt-1 text-xs ${mutedText}`}>
+                    {(ctx.activeOrder.paidAmount || 0) > 0 && (
+                      <div className="mx-auto mt-3 max-w-xs space-y-1 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-2.5 text-xs text-[#231914]">
+                        <div className="flex justify-between">
+                          <span>Tổng hóa đơn:</span>
+                          <b className="tabular-nums">{formatVnd(ctx.activeOrder.total)}</b>
+                        </div>
+                        <div className="flex justify-between font-bold text-emerald-700">
+                          <span>Đã cọc trước (VietQR):</span>
+                          <span className="tabular-nums">
+                            -{formatVnd(ctx.activeOrder.paidAmount || 0)}
+                          </span>
+                        </div>
+                        <div className="flex justify-between border-t border-emerald-200 pt-1 text-sm font-extrabold text-[#DC531F]">
+                          <span>Còn thanh toán:</span>
+                          <span className="tabular-nums">
+                            {formatVnd(ctx.activeOrder.remainingDue ?? ctx.activeOrder.total)}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                    <p className={`mt-2 text-xs ${mutedText}`}>
                       Quét mã QR đúng số tiền &amp; nội dung <b>{ctx.activeOrder.orderNumber}</b>
                     </p>
                     <div className="mx-auto my-4 w-56 overflow-hidden rounded-2xl border border-[#E8DDD0] bg-white p-2.5 shadow-md">
@@ -735,7 +773,7 @@ export default function CustomerQrPage() {
       </div>
 
       {/* Floating Bottom Cart Bar — Bấm để xem tổng quan giỏ trước khi đặt */}
-      {tab === 'menu' && cartQty > 0 && !cartOpen && (
+      {ctx.table.canOrder && tab === 'menu' && cartQty > 0 && !cartOpen && (
         <div
           className={`pb-safe fixed inset-x-0 bottom-0 z-40 border-t px-3 pt-3 backdrop-blur-md ${
             darkPubMode ? 'border-[#332721] bg-[#1C1512]/95' : 'border-[#E8DDD0] bg-[#FAF7F2]/95'

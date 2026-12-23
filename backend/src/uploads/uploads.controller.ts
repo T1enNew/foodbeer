@@ -48,10 +48,12 @@ export class UploadsController {
       }),
       limits: { fileSize: 5 * 1024 * 1024 },
       fileFilter: (_req, file, cb) => {
-        if (!file.mimetype.startsWith('image/')) {
-          return cb(new BadRequestException('Chỉ chấp nhận tập tin hình ảnh (JPG, PNG, WebP)'), false);
+        const ext = (extname(file.originalname) || '').toLowerCase();
+        const allowedExts = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
+        if (file.mimetype.startsWith('image/') || allowedExts.includes(ext)) {
+          return cb(null, true);
         }
-        cb(null, true);
+        return cb(new BadRequestException('Chỉ chấp nhận tập tin hình ảnh (JPG, PNG, WebP)'), false);
       },
     }),
   )

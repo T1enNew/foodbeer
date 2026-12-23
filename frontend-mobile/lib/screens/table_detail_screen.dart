@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import '../core/realtime_socket_service.dart';
 import '../widgets/table_widgets.dart';
 
 class TableDetailScreen extends StatefulWidget {
@@ -26,11 +28,28 @@ class TableDetailScreen extends StatefulWidget {
 
 class _TableDetailScreenState extends State<TableDetailScreen> {
   late Map<String, dynamic> _table;
+  StreamSubscription<RealtimeEvent>? _rtSub;
 
   @override
   void initState() {
     super.initState();
     _table = Map<String, dynamic>.from(widget.table);
+    _rtSub = RealtimeSocketService.instance.stream.listen((ev) {
+      if (!mounted) return;
+      if (ev.event == 'tables:updated' ||
+          ev.event == 'order:updated' ||
+          ev.event == 'requests:updated' ||
+          ev.event == 'approvals:updated' ||
+          ev.event == 'connect') {
+        _reloadTable();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _rtSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _reloadTable() async {
@@ -438,13 +457,17 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
   Future<void> _payCash() async {
     final order = _table['activeOrder'];
     if (order == null) return;
+    final total = (order['total'] ?? 0) as num;
+    final paidAmt = (order['paidAmount'] ?? 0) as num;
+    final due = (order['remainingDue'] ?? (total - paidAmt)) as num;
+    final payAmount = due > 0 ? due : 0;
     try {
       await widget.api.post('/payments/pay', {
         'orderId': order['id'],
         'method': 'CASH',
-        'amount': order['total'],
+        'amount': payAmount,
       });
-      _snack('Đã thu tiền mặt & đóng bàn!');
+      _snack('Đã thu ${formatVnd(payAmount)} & đóng bàn!');
       widget.onChanged();
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -474,6 +497,9 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
     final isEmpty = status == 'EMPTY';
     final isDisabled = status == 'DISABLED';
     final total = (order?['total'] ?? 0) as num;
+    final paidAmount = (order?['paidAmount'] ?? 0) as num;
+    final remainingDue =
+        (order?['remainingDue'] ?? ((total - paidAmount) > 0 ? (total - paidAmount) : 0)) as num;
 
     return Scaffold(
       appBar: AppBar(
@@ -597,12 +623,13 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    const Text(
-                                      'Tạm tính',
-                                      style: TextStyle(fontSize: 12, color: FoodBeerColors.muted),
+                                    Text(
+                                      paidAmount > 0 ? 'Còn phải thu' : 'Tạm tính',
+                                      style: const TextStyle(
+                                          fontSize: 12, color: FoodBeerColors.muted),
                                     ),
                                     Text(
-                                      formatVnd(total),
+                                      formatVnd(paidAmount > 0 ? remainingDue : total),
                                       style: const TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w900,
@@ -614,6 +641,39 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                                 ),
                               ],
                             ),
+                            if (paidAmount > 0) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Tổng món: ${formatVnd(total)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: FoodBeerColors.espresso,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Đã cọc: -${formatVnd(paidAmount)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900,
+                                        color: FoodBeerColors.emerald,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 14),
                             Row(
                               children: [
@@ -655,7 +715,9 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                                 child: FilledButton.icon(
                                   onPressed: _payCash,
                                   icon: const Icon(Icons.payments_outlined, size: 18),
-                                  label: Text('Thu tiền mặt (${formatVnd(total)})'),
+                                  label: Text(
+                                    'Thu tiền mặt (${formatVnd(remainingDue)})',
+                                  ),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: FoodBeerColors.emerald,
                                     foregroundColor: Colors.white,

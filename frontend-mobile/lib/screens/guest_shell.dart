@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import '../core/realtime_socket_service.dart';
 import '../widgets/guest_booking_card.dart';
 import '../widgets/guest_qr_order_view.dart';
 import '../widgets/web_chrome.dart';
@@ -60,7 +62,6 @@ class _GuestShellState extends State<GuestShell> {
 
   int _tabIndex = 0; // 0: Khám phá, 1: Thực đơn, 2: Đặt bàn (riêng), 3: Gọi món QR
   List<dynamic> _menu = [];
-  List<dynamic> _tables = [];
   List<dynamic> _zones = [];
   bool _loading = true;
 
@@ -72,15 +73,33 @@ class _GuestShellState extends State<GuestShell> {
   // Tham số truyền sang màn hình Đặt bàn riêng
   String _bkZone = 'Sân vườn';
   int _bkMode = 0; // 0: STANDARD, 1: PRE_ORDER, 2: LOOKUP
+  StreamSubscription<RealtimeEvent>? _rtSub;
+  Timer? _rtDebounce;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+    _rtSub = RealtimeSocketService.instance.stream.listen((evt) {
+      if (evt.event == 'tables:updated' ||
+          evt.event == 'order:updated' ||
+          evt.event == 'menu:updated' ||
+          evt.event == 'zones:updated' ||
+          evt.event == 'reservations:updated' ||
+          evt.event == 'kds:updated' ||
+          evt.event == 'connect') {
+        _rtDebounce?.cancel();
+        _rtDebounce = Timer(const Duration(milliseconds: 180), () {
+          if (mounted) _loadData();
+        });
+      }
+    });
   }
 
   @override
   void dispose() {
+    _rtDebounce?.cancel();
+    _rtSub?.cancel();
     _homeScrollCtrl.dispose();
     super.dispose();
   }
@@ -88,7 +107,6 @@ class _GuestShellState extends State<GuestShell> {
   Future<void> _loadData() async {
     try {
       final menu = await widget.api.get('/menu/public') as List<dynamic>;
-      final tables = await widget.api.get('/tables') as List<dynamic>;
       List<dynamic> zones = _zones;
       try {
         zones = await widget.api.get('/zones/public') as List<dynamic>;
@@ -96,7 +114,6 @@ class _GuestShellState extends State<GuestShell> {
       if (mounted) {
         setState(() {
           _menu = menu;
-          _tables = tables;
           _zones = zones;
           _loading = false;
         });
@@ -335,7 +352,6 @@ class _GuestShellState extends State<GuestShell> {
                       : GuestQrOrderView(
                           api: widget.api,
                           menuItems: _menu,
-                          tables: _tables,
                           onRefreshParent: _loadData,
                         ),
       bottomNavigationBar: WebBottomNavBar(

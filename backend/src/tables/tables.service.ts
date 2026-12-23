@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, QuickRequestStatus, TableStatus } from '@prisma/client';
+import { OrderStatus, PrintJobType, QuickRequestStatus, TableStatus } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../realtime/events.gateway';
 import { AuditService } from '../audit/audit.service';
+import { PrintService } from '../print/print.service';
 
 @Injectable()
 export class TablesService {
@@ -11,6 +12,7 @@ export class TablesService {
     private readonly prisma: PrismaService,
     private readonly events: EventsGateway,
     private readonly audit: AuditService,
+    private readonly printService: PrintService,
   ) {}
 
   async listTables() {
@@ -37,6 +39,31 @@ export class TablesService {
           where: { status: { in: [QuickRequestStatus.PENDING, QuickRequestStatus.IN_PROGRESS] } },
           orderBy: { createdAt: 'desc' },
         },
+        reservations: {
+          where: {
+            status: { in: ['PENDING_DEPOSIT', 'CONFIRMED'] },
+          },
+          orderBy: { reservedAt: 'asc' },
+          take: 1,
+          select: {
+            id: true,
+            code: true,
+            type: true,
+            status: true,
+            guestName: true,
+            guestPhone: true,
+            guestCount: true,
+            reservedAt: true,
+            holdUntil: true,
+            extendedMinutes: true,
+            depositAmount: true,
+            depositPaidAt: true,
+            preOrderTotal: true,
+            assignedStaff: {
+              select: { id: true, fullName: true },
+            },
+          },
+        },
       },
     });
 
@@ -48,6 +75,12 @@ export class TablesService {
       const unservedCount = allItems.filter((i) =>
         ['SENT_TO_KITCHEN', 'PREPARING', 'READY'].includes(i.status),
       ).length;
+      const paidAmount = activeOrder
+        ? activeOrder.payments
+            .filter((p) => p.status === 'COMPLETED')
+            .reduce((s, p) => s + p.amount, 0)
+        : 0;
+      const remainingDue = activeOrder ? Math.max(0, activeOrder.total - paidAmount) : 0;
 
       return {
         id: t.id,
@@ -69,6 +102,8 @@ export class TablesService {
               subtotal: activeOrder.subtotal,
               discount: activeOrder.discount,
               total: activeOrder.total,
+              paidAmount,
+              remainingDue,
               preBillPrintedAt: activeOrder.preBillPrintedAt,
               batches: activeOrder.batches,
               payments: activeOrder.payments,
@@ -77,6 +112,7 @@ export class TablesService {
         pendingConfirmCount,
         unservedCount,
         quickRequests: t.quickRequests,
+        heldReservation: t.reservations[0] ?? null,
       };
     });
   }
@@ -114,6 +150,12 @@ export class TablesService {
 
     const activeSession = table.sessions[0] ?? null;
     const activeOrder = activeSession?.orders[0] ?? null;
+    const paidAmount = activeOrder
+      ? activeOrder.payments
+          .filter((p) => p.status === 'COMPLETED')
+          .reduce((s, p) => s + p.amount, 0)
+      : 0;
+    const remainingDue = activeOrder ? Math.max(0, activeOrder.total - paidAmount) : 0;
 
     return {
       table: {
@@ -143,9 +185,11 @@ export class TablesService {
             subtotal: activeOrder.subtotal,
             discount: activeOrder.discount,
             total: activeOrder.total,
+            paidAmount,
+            remainingDue,
             preBillPrintedAt: activeOrder.preBillPrintedAt,
             batches: activeOrder.batches,
-            vietQrUrl: `https://img.vietqr.io/image/${table.branch.bankCode}-${table.branch.bankAccount}-compact2.png?amount=${activeOrder.total}&addInfo=${encodeURIComponent(activeOrder.orderNumber)}&accountName=${encodeURIComponent(table.branch.bankAccountName)}`,
+            vietQrUrl: `https://img.vietqr.io/image/${table.branch.bankCode}-${table.branch.bankAccount}-compact2.png?amount=${remainingDue}&addInfo=${encodeURIComponent(activeOrder.orderNumber)}&accountName=${encodeURIComponent(table.branch.bankAccountName)}`,
           }
         : null,
     };
@@ -342,16 +386,44 @@ export class TablesService {
     });
   }
 
+  private slugifyTableCode(raw: string): string {
+    const ascii = raw
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .replace(/[^a-zA-Z0-9]+/g, '')
+      .toUpperCase();
+    return (ascii || `T${randomBytes(2).toString('hex').toUpperCase()}`).slice(0, 16);
+  }
+
   async createTable(
-    data: { code: string; name: string; zone: string; capacity: number },
+    data: { code?: string; name: string; zone: string; capacity: number },
     actor: { sub: string; role: string; branchId: string },
   ) {
-    const cleanCode = data.code.trim().toUpperCase();
-    const exists = await this.prisma.table.findFirst({
-      where: { branchId: actor.branchId, code: cleanCode },
-    });
-    if (exists) {
-      throw new BadRequestException(`Mã bàn "${cleanCode}" đã tồn tại`);
+    const explicitCode = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
+    let cleanCode = explicitCode || this.slugifyTableCode(data.name);
+
+    if (explicitCode) {
+      const exists = await this.prisma.table.findFirst({
+        where: { branchId: actor.branchId, code: cleanCode },
+      });
+      if (exists) {
+        throw new BadRequestException(`Mã bàn "${cleanCode}" đã tồn tại`);
+      }
+    } else {
+      // Nếu tự sinh mã bàn và bị trùng, tự động thêm hậu tố số duy nhất
+      const baseCode = cleanCode;
+      let suffix = 1;
+      while (
+        await this.prisma.table.findFirst({
+          where: { branchId: actor.branchId, code: cleanCode },
+          select: { id: true },
+        })
+      ) {
+        suffix += 1;
+        cleanCode = `${baseCode.slice(0, 12)}_${suffix}`;
+      }
     }
 
     const rand = randomBytes(3).toString('hex');
@@ -489,6 +561,55 @@ export class TablesService {
 
     this.events.emitAll('tables:updated', { tableId });
     return updated;
+  }
+
+  async dispatchQrPrintTicket(
+    tableId: string,
+    actor: { sub: string; role: string },
+    originUrl?: string,
+  ) {
+    const table = await this.prisma.table.findUnique({
+      where: { id: tableId },
+      include: { branch: true },
+    });
+    if (!table) throw new NotFoundException('Không tìm thấy bàn');
+
+    const base = (originUrl || process.env.WEB_PUBLIC_URL || 'http://localhost:5173').replace(
+      /\/$/,
+      '',
+    );
+    const qrUrl = `${base}/menu/${table.qrToken}`;
+
+    const job = await this.printService.dispatch({
+      branchId: table.branchId,
+      type: PrintJobType.RECEIPT,
+      station: 'CASHIER',
+      title: `PHIẾU MÃ QR BÀN — ${table.name} (${table.zone})`,
+      payload: {
+        kind: 'TABLE_QR',
+        branchName: table.branch.name,
+        tableId: table.id,
+        tableCode: table.code,
+        tableName: table.name,
+        zone: table.zone,
+        capacity: table.capacity,
+        qrToken: table.qrToken,
+        qrUrl,
+        printedAt: new Date().toISOString(),
+      },
+    });
+
+    await this.audit.log({
+      branchId: table.branchId,
+      actorId: actor.sub,
+      actorRole: actor.role,
+      action: 'PRINT_TABLE_QR',
+      entityType: 'Table',
+      entityId: table.id,
+      afterJson: { tableName: table.name, qrToken: table.qrToken, printJobId: job.id },
+    });
+
+    return { job, qrUrl, table: { id: table.id, name: table.name, zone: table.zone, qrToken: table.qrToken } };
   }
 
   async deleteTable(tableId: string, actor: { sub: string; role: string }) {

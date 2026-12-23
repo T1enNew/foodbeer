@@ -13,6 +13,7 @@ import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { EventsGateway } from '../realtime/events.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class AdminService {
@@ -20,6 +21,7 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly events: EventsGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async getDashboard(role: Role) {
@@ -178,6 +180,279 @@ export class AdminService {
     };
   }
 
+  /**
+   * Báo cáo Doanh thu chi tiết, Thống kê món ăn khách đã gọi & Lịch sử giao dịch
+   * (Mặc định theo ngày hôm nay; hỗ trợ lọc theo ngày cụ thể, 7 ngày, 30 ngày hoặc tất cả).
+   * Phân quyền chuẩn: ADMIN xem thêm Giá vốn COGS & Lãi gộp; MANAGER chỉ xem Doanh thu & Món bán.
+   */
+  async getDailyReport(role: Role, rangeRaw?: string, dateRaw?: string) {
+    const isAdmin = role === Role.ADMIN;
+    const range = (['today', '7d', '30d', 'all'].includes(rangeRaw || '')
+      ? rangeRaw
+      : 'today') as 'today' | '7d' | '30d' | 'all';
+
+    let startDate: Date | null = null;
+    let endDate: Date | null = null;
+    let dateLabel = 'Hôm nay';
+
+    if (dateRaw && /^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) {
+      const [y, m, d] = dateRaw.split('-').map(Number);
+      startDate = new Date(y, m - 1, d, 0, 0, 0, 0);
+      endDate = new Date(y, m - 1, d, 23, 59, 59, 999);
+      dateLabel = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+    } else if (range === 'today') {
+      const now = new Date();
+      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      dateLabel = `Hôm nay (${String(now.getDate()).padStart(2, '0')}/${String(
+        now.getMonth() + 1,
+      ).padStart(2, '0')}/${now.getFullYear()})`;
+    } else if (range === '7d') {
+      const now = new Date();
+      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      dateLabel = '7 ngày gần đây';
+    } else if (range === '30d') {
+      const now = new Date();
+      startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29, 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      dateLabel = '30 ngày gần đây';
+    } else {
+      dateLabel = 'Toàn thời gian';
+    }
+
+    const paymentDateFilter =
+      startDate && endDate ? { paidAt: { gte: startDate, lte: endDate } } : {};
+    const orderDateFilter =
+      startDate && endDate ? { createdAt: { gte: startDate, lte: endDate } } : {};
+
+    const [payments, ordersInRange, currentOpenOrders] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: {
+          status: PaymentStatus.COMPLETED,
+          ...paymentDateFilter,
+        },
+        include: {
+          order: {
+            include: {
+              session: { include: { table: true } },
+              batches: {
+                include: { items: true },
+              },
+            },
+          },
+        },
+        orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+        take: 250,
+      }),
+      this.prisma.order.findMany({
+        where: {
+          ...orderDateFilter,
+          status: { not: OrderStatus.CANCELLED },
+        },
+        include: {
+          session: { include: { table: true } },
+          batches: {
+            include: { items: true },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 300,
+      }),
+      this.prisma.order.findMany({
+        where: {
+          status: { in: [OrderStatus.OPEN, OrderStatus.WAITING_PAYMENT] },
+        },
+        include: { payments: true },
+      }),
+    ]);
+
+    let paidRevenue = 0;
+    let cashRevenue = 0;
+    let vietQrRevenue = 0;
+    let otherRevenue = 0;
+    const paidOrderIds = new Set<string>();
+
+    const hourlyMap = new Map<number, { revenue: number; count: number }>();
+
+    const transactions = payments.map((p) => {
+      const amt = p.amount || 0;
+      paidRevenue += amt;
+      if (p.method === 'CASH') cashRevenue += amt;
+      else if (p.method === 'VIETQR') vietQrRevenue += amt;
+      else otherRevenue += amt;
+
+      if (p.orderId) paidOrderIds.add(p.orderId);
+
+      const dt = p.paidAt ? new Date(p.paidAt) : new Date(p.createdAt);
+      const hr = dt.getHours();
+      const prevHr = hourlyMap.get(hr) ?? { revenue: 0, count: 0 };
+      prevHr.revenue += amt;
+      prevHr.count += 1;
+      hourlyMap.set(hr, prevHr);
+
+      const orderItems =
+        p.order?.batches
+          ?.flatMap((b) => b.items)
+          .filter((i) => i.status !== OrderItemStatus.VOIDED)
+          .map((i) => ({
+            name: i.itemNameSnapshot,
+            qty: i.qty,
+            unitPrice: i.unitPriceSnapshot,
+            amount: i.unitPriceSnapshot * i.qty - i.discountAmount,
+            status: i.status,
+          })) ?? [];
+
+      const isDeposit = Boolean(p.idempotencyKey?.startsWith('res-deposit-'));
+
+      return {
+        id: p.id,
+        paidAt: dt.toISOString(),
+        amount: amt,
+        method: p.method,
+        providerRef: p.providerRef,
+        isDeposit,
+        orderId: p.orderId,
+        orderNumber: p.order?.orderNumber || '—',
+        orderStatus: p.order?.status || 'PAID',
+        orderTotal: p.order?.total || amt,
+        tableName: p.order?.session?.table?.name || 'Bàn',
+        zone: p.order?.session?.table?.zone || '',
+        guestCount: p.order?.session?.guestCount || 0,
+        items: orderItems,
+      };
+    });
+
+    // Doanh thu tạm tính còn chưa thu từ các bàn đang mở
+    const provisionalRevenue = currentOpenOrders.reduce((sum, o) => {
+      const alreadyPaid = o.payments
+        .filter((p) => p.status === PaymentStatus.COMPLETED)
+        .reduce((s, p) => s + p.amount, 0);
+      return sum + Math.max(0, o.total - alreadyPaid);
+    }, 0);
+
+    // Thống kê tất cả các món khách đã gọi trong khoảng thời gian
+    const itemMap = new Map<
+      string,
+      {
+        name: string;
+        station: string;
+        unitPrice: number;
+        totalQty: number;
+        paidQty: number;
+        servingQty: number;
+        revenue: number;
+        cogs: number;
+      }
+    >();
+
+    let totalItemsQty = 0;
+    let totalItemRevenue = 0;
+    let totalPaidCogs = 0;
+    let totalGuests = 0;
+
+    for (const o of ordersInRange) {
+      totalGuests += o.session?.guestCount || 0;
+      const isPaidOrder = o.status === OrderStatus.PAID;
+      for (const b of o.batches) {
+        for (const it of b.items) {
+          if (it.status === OrderItemStatus.VOIDED) continue;
+          const lineRev = Math.max(0, it.unitPriceSnapshot * it.qty - it.discountAmount);
+          const lineCogs = (it.costCogsSnapshot || 0) * it.qty;
+          totalItemsQty += it.qty;
+          totalItemRevenue += lineRev;
+          if (isPaidOrder) totalPaidCogs += lineCogs;
+
+          const key = `${it.itemNameSnapshot}__${it.stationSnapshot}`;
+          const prev = itemMap.get(key) ?? {
+            name: it.itemNameSnapshot,
+            station: it.stationSnapshot,
+            unitPrice: it.unitPriceSnapshot,
+            totalQty: 0,
+            paidQty: 0,
+            servingQty: 0,
+            revenue: 0,
+            cogs: 0,
+          };
+          prev.totalQty += it.qty;
+          if (isPaidOrder) prev.paidQty += it.qty;
+          else prev.servingQty += it.qty;
+          prev.revenue += lineRev;
+          prev.cogs += lineCogs;
+          itemMap.set(key, prev);
+        }
+      }
+    }
+
+    const orderedItems = Array.from(itemMap.values())
+      .sort((a, b) => b.totalQty - a.totalQty || b.revenue - a.revenue)
+      .map((x) => {
+        const sharePct =
+          totalItemRevenue > 0 ? Math.round((x.revenue / totalItemRevenue) * 100) : 0;
+        if (isAdmin) {
+          const profit = x.revenue - x.cogs;
+          return {
+            ...x,
+            revenueSharePct: sharePct,
+            profit,
+            marginPct: x.revenue > 0 ? Math.round((profit / x.revenue) * 100) : 0,
+          };
+        }
+        return {
+          name: x.name,
+          station: x.station,
+          unitPrice: x.unitPrice,
+          totalQty: x.totalQty,
+          paidQty: x.paidQty,
+          servingQty: x.servingQty,
+          revenue: x.revenue,
+          revenueSharePct: sharePct,
+        };
+      });
+
+    const hourlyRevenue = Array.from(hourlyMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([hr, v]) => ({
+        hour: `${String(hr).padStart(2, '0')}h`,
+        revenue: v.revenue,
+        count: v.count,
+      }));
+
+    const paidOrdersCount = paidOrderIds.size;
+    const avgOrderValue =
+      paidOrdersCount > 0 ? Math.round(paidRevenue / paidOrdersCount) : 0;
+
+    const grossProfit = paidRevenue - totalPaidCogs;
+
+    return {
+      range,
+      dateLabel,
+      summary: {
+        paidRevenue,
+        cashRevenue,
+        vietQrRevenue,
+        otherRevenue,
+        provisionalRevenue,
+        paidOrdersCount,
+        openOrdersCount: currentOpenOrders.length,
+        totalGuests,
+        totalItemsQty,
+        avgOrderValue,
+        ...(isAdmin
+          ? {
+              totalCogs: totalPaidCogs,
+              grossProfit,
+              marginPercent:
+                paidRevenue > 0 ? Math.round((grossProfit / paidRevenue) * 100) : 0,
+            }
+          : {}),
+      },
+      orderedItems,
+      hourlyRevenue,
+      transactions,
+    };
+  }
+
   async listOrders(limit = 30) {
     return this.prisma.order.findMany({
       orderBy: { createdAt: 'desc' },
@@ -251,6 +526,7 @@ export class AdminService {
       afterJson: { username: created.username, role: created.role, fullName: created.fullName },
     });
 
+    this.events.emitAll('users:updated', { userId: created.id, action: 'created' });
     return created;
   }
 
@@ -278,6 +554,7 @@ export class AdminService {
       afterJson: { isActive: updated.isActive },
     });
 
+    this.events.emitAll('users:updated', { userId, isActive: updated.isActive });
     return updated;
   }
 
@@ -306,6 +583,16 @@ export class AdminService {
   ) {
     const user = await this.prisma.user.findUnique({ where: { id: data.userId } });
     if (!user) throw new NotFoundException('Không tìm thấy nhân viên');
+
+    // Phân cấp RBAC chặt: ADMIN > MANAGER > STAFF / KDS
+    if (actor.role === Role.MANAGER && (user.role === Role.ADMIN || user.role === Role.MANAGER)) {
+      throw new ForbiddenException(
+        'Quản lý chỉ được phân ca cho nhân viên dưới quyền (STAFF hoặc KDS)',
+      );
+    }
+    if (actor.role === Role.ADMIN && user.role === Role.ADMIN) {
+      throw new ForbiddenException('Không cần phân ca cho tài khoản Chủ quán (ADMIN)');
+    }
 
     const schedule = await this.prisma.staffSchedule.create({
       data: {
@@ -336,12 +623,223 @@ export class AdminService {
       },
     });
 
+    await this.notifications.notifyUser(data.userId, {
+      title: 'Bạn có lịch làm việc mới',
+      body: `${data.shiftName} • Ngày ${data.workDate} (${data.startTime} – ${data.endTime})${data.note ? ` • ${data.note}` : ''}`,
+      type: 'SHIFT_ASSIGNED',
+    });
+    this.events.emitAll('schedules:updated', { scheduleId: schedule.id, userId: data.userId });
+
     return schedule;
+  }
+
+  async createBulkSchedules(
+    data: {
+      userIds: string[];
+      workDate: string;
+      shiftName: string;
+      startTime: string;
+      endTime: string;
+      note?: string;
+    },
+    actor: { sub: string; role: Role; branchId: string },
+  ) {
+    const uniqueIds = Array.from(new Set(data.userIds));
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: uniqueIds }, isActive: true },
+    });
+    if (users.length === 0) {
+      throw new NotFoundException('Không tìm thấy nhân viên hợp lệ để phân ca');
+    }
+
+    for (const u of users) {
+      if (actor.role === Role.MANAGER && (u.role === Role.ADMIN || u.role === Role.MANAGER)) {
+        throw new ForbiddenException(
+          `Quản lý không có quyền phân ca cho ${u.fullName} (${u.role})`,
+        );
+      }
+      if (actor.role === Role.ADMIN && u.role === Role.ADMIN) {
+        throw new ForbiddenException('Không phân ca cho tài khoản Chủ quán (ADMIN)');
+      }
+    }
+
+    const created: any[] = [];
+    for (const u of users) {
+      const schedule = await this.prisma.staffSchedule.create({
+        data: {
+          branchId: actor.branchId,
+          userId: u.id,
+          workDate: data.workDate,
+          shiftName: data.shiftName,
+          startTime: data.startTime,
+          endTime: data.endTime,
+          note: data.note,
+        },
+        include: {
+          user: { select: { id: true, username: true, fullName: true, role: true } },
+        },
+      });
+      created.push(schedule);
+
+      await this.notifications.notifyUser(u.id, {
+        title: 'Bạn có lịch làm việc mới',
+        body: `${data.shiftName} • Ngày ${data.workDate} (${data.startTime} – ${data.endTime})${data.note ? ` • ${data.note}` : ''}`,
+        type: 'SHIFT_ASSIGNED',
+      });
+    }
+
+    await this.audit.log({
+      branchId: actor.branchId,
+      actorId: actor.sub,
+      actorRole: actor.role,
+      action: 'BULK_CREATE_STAFF_SCHEDULE',
+      entityType: 'StaffSchedule',
+      entityId: data.workDate,
+      afterJson: {
+        count: created.length,
+        workDate: data.workDate,
+        shiftName: data.shiftName,
+        time: `${data.startTime}-${data.endTime}`,
+      },
+    });
+
+    this.events.emitAll('schedules:updated', {
+      workDate: data.workDate,
+      count: created.length,
+    });
+
+    return { count: created.length, schedules: created };
+  }
+
+  async importSchedules(
+    rows: Array<{
+      username: string;
+      workDate: string;
+      shiftName: string;
+      startTime: string;
+      endTime: string;
+      note?: string;
+    }>,
+    actor: { sub: string; role: Role; branchId: string },
+  ) {
+    const allUsers = await this.prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, username: true, fullName: true, role: true },
+    });
+    const byUsername = new Map(
+      allUsers.map((u) => [u.username.trim().toLowerCase(), u]),
+    );
+
+    const errors: Array<{ row: number; reason: string }> = [];
+    const created: any[] = [];
+    const countPerUser = new Map<string, { fullName: string; count: number; firstSummary: string }>();
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const rowNo = i + 2; // dòng Excel (tính cả dòng header 1)
+      const uname = (r.username || '').trim().toLowerCase();
+      const user = byUsername.get(uname);
+      if (!user) {
+        errors.push({ row: rowNo, reason: `Không tìm thấy username "${r.username}"` });
+        continue;
+      }
+      if (actor.role === Role.MANAGER && (user.role === Role.ADMIN || user.role === Role.MANAGER)) {
+        errors.push({
+          row: rowNo,
+          reason: `Quản lý không có quyền phân ca cho ${user.fullName} (${user.role})`,
+        });
+        continue;
+      }
+      if (actor.role === Role.ADMIN && user.role === Role.ADMIN) {
+        errors.push({ row: rowNo, reason: 'Không phân ca cho tài khoản ADMIN' });
+        continue;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test((r.workDate || '').trim())) {
+        errors.push({ row: rowNo, reason: `Sai định dạng ngày "${r.workDate}" (cần YYYY-MM-DD)` });
+        continue;
+      }
+      if (!/^\d{1,2}:\d{2}$/.test((r.startTime || '').trim()) || !/^\d{1,2}:\d{2}$/.test((r.endTime || '').trim())) {
+        errors.push({ row: rowNo, reason: `Sai định dạng giờ "${r.startTime} - ${r.endTime}" (cần HH:mm)` });
+        continue;
+      }
+
+      const startPad = r.startTime.trim().padStart(5, '0');
+      const endPad = r.endTime.trim().padStart(5, '0');
+      const shiftName = (r.shiftName || 'Ca trực').trim();
+      const workDate = r.workDate.trim();
+
+      const schedule = await this.prisma.staffSchedule.create({
+        data: {
+          branchId: actor.branchId,
+          userId: user.id,
+          workDate,
+          shiftName,
+          startTime: startPad,
+          endTime: endPad,
+          note: r.note?.trim() || undefined,
+        },
+        include: {
+          user: { select: { id: true, username: true, fullName: true, role: true } },
+        },
+      });
+      created.push(schedule);
+
+      const prev = countPerUser.get(user.id);
+      if (!prev) {
+        countPerUser.set(user.id, {
+          fullName: user.fullName,
+          count: 1,
+          firstSummary: `${shiftName} • Ngày ${workDate} (${startPad} – ${endPad})`,
+        });
+      } else {
+        prev.count += 1;
+      }
+    }
+
+    // Gửi 1 thông báo gọn gàng cho mỗi nhân viên nhận lịch (tránh spam nhiều banner khi import cả tuần)
+    for (const [userId, info] of countPerUser.entries()) {
+      await this.notifications.notifyUser(userId, {
+        title:
+          info.count > 1
+            ? `Bạn có ${info.count} ca làm việc mới`
+            : 'Bạn có lịch làm việc mới',
+        body:
+          info.count > 1
+            ? `${info.firstSummary} và ${info.count - 1} ca khác. Mở app để xem chi tiết lịch tuần.`
+            : info.firstSummary,
+        type: 'SHIFT_ASSIGNED',
+      });
+    }
+
+    if (created.length > 0) {
+      await this.audit.log({
+        branchId: actor.branchId,
+        actorId: actor.sub,
+        actorRole: actor.role,
+        action: 'IMPORT_STAFF_SCHEDULES',
+        entityType: 'StaffSchedule',
+        entityId: 'EXCEL_IMPORT',
+        afterJson: {
+          importedCount: created.length,
+          affectedStaff: countPerUser.size,
+          errorCount: errors.length,
+        },
+      });
+      this.events.emitAll('schedules:updated', { imported: created.length });
+    }
+
+    return {
+      importedCount: created.length,
+      errorCount: errors.length,
+      errors,
+    };
   }
 
   async updateSchedule(
     id: string,
     data: {
+      userId?: string;
+      workDate?: string;
       shiftName?: string;
       startTime?: string;
       endTime?: string;
@@ -352,8 +850,32 @@ export class AdminService {
     },
     actor: { sub: string; role: Role; branchId: string },
   ) {
-    const existing = await this.prisma.staffSchedule.findUnique({ where: { id } });
+    const existing = await this.prisma.staffSchedule.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, role: true } } },
+    });
     if (!existing) throw new NotFoundException('Không tìm thấy lịch làm việc');
+
+    if (
+      actor.role === Role.MANAGER &&
+      (existing.user.role === Role.ADMIN || existing.user.role === Role.MANAGER)
+    ) {
+      throw new ForbiddenException(
+        'Quản lý chỉ được sửa lịch của nhân viên dưới quyền (STAFF hoặc KDS)',
+      );
+    }
+    if (data.userId && data.userId !== existing.userId) {
+      const nextUser = await this.prisma.user.findUnique({ where: { id: data.userId } });
+      if (!nextUser) throw new NotFoundException('Không tìm thấy nhân viên');
+      if (
+        actor.role === Role.MANAGER &&
+        (nextUser.role === Role.ADMIN || nextUser.role === Role.MANAGER)
+      ) {
+        throw new ForbiddenException(
+          'Quản lý chỉ được gán lịch cho nhân viên dưới quyền (STAFF hoặc KDS)',
+        );
+      }
+    }
 
     const updated = await this.prisma.staffSchedule.update({
       where: { id },
@@ -371,11 +893,13 @@ export class AdminService {
       entityType: 'StaffSchedule',
       entityId: id,
       beforeJson: {
+        workDate: existing.workDate,
         startTime: existing.startTime,
         endTime: existing.endTime,
         status: existing.status,
       },
       afterJson: {
+        workDate: updated.workDate,
         startTime: updated.startTime,
         endTime: updated.endTime,
         status: updated.status,
@@ -384,12 +908,31 @@ export class AdminService {
       },
     });
 
+    await this.notifications.notifyUser(updated.userId, {
+      title: 'Lịch làm việc đã được cập nhật',
+      body: `${updated.shiftName} • Ngày ${updated.workDate} (${updated.startTime} – ${updated.endTime})${updated.note ? ` • ${updated.note}` : ''}`,
+      type: 'SHIFT_UPDATED',
+    });
+    this.events.emitAll('schedules:updated', { scheduleId: updated.id, userId: updated.userId });
+
     return updated;
   }
 
   async deleteSchedule(id: string, actor: { sub: string; role: Role; branchId: string }) {
-    const existing = await this.prisma.staffSchedule.findUnique({ where: { id } });
+    const existing = await this.prisma.staffSchedule.findUnique({
+      where: { id },
+      include: { user: { select: { id: true, role: true } } },
+    });
     if (!existing) throw new NotFoundException('Không tìm thấy lịch làm việc');
+
+    if (
+      actor.role === Role.MANAGER &&
+      (existing.user.role === Role.ADMIN || existing.user.role === Role.MANAGER)
+    ) {
+      throw new ForbiddenException(
+        'Quản lý chỉ được xóa lịch của nhân viên dưới quyền (STAFF hoặc KDS)',
+      );
+    }
 
     await this.prisma.staffSchedule.delete({ where: { id } });
 
@@ -402,6 +945,13 @@ export class AdminService {
       entityId: id,
       beforeJson: { workDate: existing.workDate, startTime: existing.startTime, endTime: existing.endTime },
     });
+
+    await this.notifications.notifyUser(existing.userId, {
+      title: 'Lịch làm việc đã bị hủy',
+      body: `${existing.shiftName} • Ngày ${existing.workDate} (${existing.startTime} – ${existing.endTime}) đã được Quản lý gỡ bỏ.`,
+      type: 'SHIFT_DELETED',
+    });
+    this.events.emitAll('schedules:updated', { scheduleId: id, userId: existing.userId });
 
     return { deleted: true };
   }

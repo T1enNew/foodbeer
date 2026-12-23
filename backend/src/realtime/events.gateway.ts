@@ -13,6 +13,13 @@ export class EventsGateway {
   emitAll(event: string, payload: unknown) {
     if (this.server) {
       this.server.emit(event, payload);
+      if (event !== 'realtime:event') {
+        this.server.emit('realtime:event', {
+          event,
+          payload,
+          ts: Date.now(),
+        });
+      }
     }
   }
 }

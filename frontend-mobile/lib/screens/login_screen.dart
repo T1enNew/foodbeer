@@ -197,62 +197,41 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 22),
                   const Text(
-                    'Đăng nhập nhanh theo từng vai trò (MK: 123456)',
+                    'Tài khoản mặc định (MK: 123456)',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: FoodBeerColors.muted, fontSize: 12.5),
                   ),
                   const SizedBox(height: 10),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 2.9,
+                  Row(
                     children: [
-                      OutlinedButton(
-                        onPressed: _loading ? null : () => _login('staff1'),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: FoodBeerColors.espresso,
-                          side: const BorderSide(color: FoodBeerColors.border),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _loading ? null : () => _login('manager'),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: FoodBeerColors.terracotta,
+                            side: const BorderSide(color: FoodBeerColors.border),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Quản lý (MANAGER)',
+                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                         ),
-                        child: const Text('Phục vụ (STAFF)',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                       ),
-                      OutlinedButton(
-                        onPressed: _loading ? null : () => _login('manager'),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: FoodBeerColors.terracotta,
-                          side: const BorderSide(color: FoodBeerColors.border),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _loading ? null : () => _login('admin'),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: FoodBeerColors.espresso,
+                            side: const BorderSide(color: FoodBeerColors.border),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Chủ quán (ADMIN)',
+                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                         ),
-                        child: const Text('Quản lý (MANAGER)',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-                      ),
-                      OutlinedButton(
-                        onPressed: _loading ? null : () => _login('admin'),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: FoodBeerColors.espresso,
-                          side: const BorderSide(color: FoodBeerColors.border),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: const Text('Chủ quán (ADMIN)',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-                      ),
-                      OutlinedButton(
-                        onPressed: _loading ? null : () => _login('kitchen'),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: FoodBeerColors.amber,
-                          side: const BorderSide(color: FoodBeerColors.border),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: const Text('Bếp & In (KDS)',
-                            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                       ),
                     ],
                   ),

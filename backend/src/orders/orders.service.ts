@@ -742,7 +742,7 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         preBillPrintedAt: order.preBillPrintedAt ?? new Date(),
         status: OrderStatus.WAITING_PAYMENT,
       },
-      include: { batches: { include: { items: true } } },
+      include: { batches: { include: { items: true } }, payments: true },
     });
 
     const table = order.session.table;
@@ -758,7 +758,12 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       .flatMap((b) => b.items)
       .filter((i) => i.status !== OrderItemStatus.VOIDED);
 
-    const vietQrUrl = `https://img.vietqr.io/image/${branch.bankCode}-${branch.bankAccount}-compact2.png?amount=${freshOrder.total}&addInfo=${encodeURIComponent(freshOrder.orderNumber)}&accountName=${encodeURIComponent(branch.bankAccountName)}`;
+    const paidAmount = freshOrder.payments
+      .filter((p) => p.status === 'COMPLETED')
+      .reduce((s, p) => s + p.amount, 0);
+    const remainingDue = Math.max(0, freshOrder.total - paidAmount);
+
+    const vietQrUrl = `https://img.vietqr.io/image/${branch.bankCode}-${branch.bankAccount}-compact2.png?amount=${remainingDue}&addInfo=${encodeURIComponent(freshOrder.orderNumber)}&accountName=${encodeURIComponent(branch.bankAccountName)}`;
 
     const printJob = await this.printService.dispatch({
       branchId: branch.id,
@@ -775,6 +780,8 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
         subtotal: freshOrder.subtotal,
         discount: freshOrder.discount,
         total: freshOrder.total,
+        paidAmount,
+        remainingDue,
         vietQrUrl,
         items: activeItems.map((i) => ({
           name: i.itemNameSnapshot,

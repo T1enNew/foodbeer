@@ -4,6 +4,7 @@ import FullMenuPage from './pages/FullMenuPage';
 import BookingPage from './pages/BookingPage';
 import LoginPage from './pages/LoginPage';
 import CustomerQrPage from './pages/CustomerQrPage';
+import QrScanPage from './pages/QrScanPage';
 import KdsPrinterPage from './pages/KdsPrinterPage';
 import ManagerWorkspacePage from './pages/ManagerWorkspacePage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
@@ -15,6 +16,7 @@ export default function App() {
       <Route path="/" element={<HomePage />} />
       <Route path="/menu" element={<FullMenuPage />} />
       <Route path="/booking" element={<BookingPage />} />
+      <Route path="/scan" element={<QrScanPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/menu/:qrToken" element={<CustomerQrPage />} />

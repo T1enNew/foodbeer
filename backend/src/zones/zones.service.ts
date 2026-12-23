@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { EventsGateway } from '../realtime/events.gateway';
 
 const DEFAULT_ZONES = [
   {
@@ -43,6 +44,7 @@ export class ZonesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: EventsGateway,
   ) {}
 
   private async ensureDefaults(branchId: string) {
@@ -121,6 +123,8 @@ export class ZonesService {
       afterJson: created,
     });
 
+    this.events.emitAll('zones:updated', { zoneId: created.id, action: 'created' });
+    this.events.emitAll('tables:updated', { zoneId: created.id });
     return created;
   }
 
@@ -141,18 +145,48 @@ export class ZonesService {
     const existing = await this.prisma.zoneSpace.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Không tìm thấy khu vực.');
 
-    const updated = await this.prisma.zoneSpace.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.tag !== undefined ? { tag: dto.tag.trim() } : {}),
-        ...(dto.capacityText !== undefined ? { capacityText: dto.capacityText.trim() } : {}),
-        ...(dto.shortDesc !== undefined ? { shortDesc: dto.shortDesc.trim() } : {}),
-        ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
-        ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl.trim() } : {}),
-        ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
-        ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-      },
+    const nextName = dto.name !== undefined ? dto.name.trim() : undefined;
+    if (nextName !== undefined && !nextName) {
+      throw new BadRequestException('Tên khu vực không được để trống.');
+    }
+
+    if (nextName && nextName !== existing.name) {
+      const dup = await this.prisma.zoneSpace.findUnique({
+        where: { branchId_name: { branchId: existing.branchId, name: nextName } },
+      });
+      if (dup) {
+        throw new BadRequestException(`Khu vực "${nextName}" đã tồn tại.`);
+      }
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const z = await tx.zoneSpace.update({
+        where: { id },
+        data: {
+          ...(nextName !== undefined ? { name: nextName } : {}),
+          ...(dto.tag !== undefined ? { tag: dto.tag.trim() } : {}),
+          ...(dto.capacityText !== undefined ? { capacityText: dto.capacityText.trim() } : {}),
+          ...(dto.shortDesc !== undefined ? { shortDesc: dto.shortDesc.trim() } : {}),
+          ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
+          ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl.trim() } : {}),
+          ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+
+      // Đồng bộ tên khu mới sang toàn bộ Bàn & Lịch đặt bàn thuộc khu vực cũ
+      if (nextName && nextName !== existing.name) {
+        await tx.table.updateMany({
+          where: { branchId: existing.branchId, zone: existing.name },
+          data: { zone: nextName },
+        });
+        await tx.reservation.updateMany({
+          where: { branchId: existing.branchId, zone: existing.name },
+          data: { zone: nextName },
+        });
+      }
+
+      return z;
     });
 
     await this.audit.log({
@@ -166,6 +200,8 @@ export class ZonesService {
       afterJson: updated,
     });
 
+    this.events.emitAll('zones:updated', { zoneId: updated.id, renamed: nextName !== existing.name });
+    this.events.emitAll('tables:updated', { zoneId: updated.id, renamed: nextName !== existing.name });
     return updated;
   }
 
@@ -185,6 +221,8 @@ export class ZonesService {
       beforeJson: existing,
     });
 
+    this.events.emitAll('zones:updated', { zoneId: id, action: 'deleted' });
+    this.events.emitAll('tables:updated', { zoneId: id });
     return { ok: true };
   }
 }

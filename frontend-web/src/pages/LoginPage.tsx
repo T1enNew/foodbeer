@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { ArrowLeft, ChefHat, Crown, Shield, UserCheck } from 'lucide-react';
+import { ArrowLeft, Crown, Shield } from 'lucide-react';
 import { apiFetch, saveStoredSession, StoredSession } from '@/lib/api';
 
 export function routeForRole(role: StoredSession['user']['role']) {
@@ -120,32 +120,6 @@ export default function LoginPage() {
               <div>
                 <div className="text-xs font-bold text-[#231914]">Chủ quán (Admin)</div>
                 <div className="text-[10px] text-[#8A796E]">Doanh thu, COGS, RBAC</div>
-              </div>
-            </button>
-
-            <button
-              onClick={() => handleLogin('staff1', '123456')}
-              className="flex items-center gap-2.5 rounded-2xl border border-[#E8DDD0] bg-[#FAF7F2] p-3 text-left transition hover:border-emerald-500"
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                <UserCheck className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-[#231914]">Nhân viên</div>
-                <div className="text-[10px] text-[#8A796E]">Sơ đồ bàn &amp; Thu ngân</div>
-              </div>
-            </button>
-
-            <button
-              onClick={() => handleLogin('kitchen', '123456')}
-              className="flex items-center gap-2.5 rounded-2xl border border-[#E8DDD0] bg-[#FAF7F2] p-3 text-left transition hover:border-sky-500"
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
-                <ChefHat className="h-4 w-4" />
-              </div>
-              <div>
-                <div className="text-xs font-bold text-[#231914]">Bếp / Bar (KDS)</div>
-                <div className="text-[10px] text-[#8A796E]">Màn hình KDS &amp; In 80mm</div>
               </div>
             </button>
           </div>

@@ -1,5 +1,5 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -13,6 +13,7 @@ import {
   Download,
   ExternalLink,
   Flame,
+  Images,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -21,6 +22,7 @@ import {
   Plus,
   Printer,
   QrCode,
+  Receipt,
   RefreshCw,
   RotateCcw,
   Search,
@@ -28,7 +30,7 @@ import {
   ShieldAlert,
   Tag,
   Trash2,
-  UserPlus,
+  Users,
   UtensilsCrossed,
   Wine,
   X,
@@ -45,20 +47,33 @@ import {
 import VisualFloorPlan, { FloorTable } from '@/components/VisualFloorPlan';
 import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
+import StaffOrderModal from '@/components/StaffOrderModal';
 import MoneyInput from '@/components/MoneyInput';
-import SoftIconSidebar from '@/components/SoftIconSidebar';
+import SoftIconSidebar, { SidebarNavGroup } from '@/components/SoftIconSidebar';
 import ManagerReservationsModule from '@/components/ManagerReservationsModule';
+import ManagerHrRosterModule from '@/components/ManagerHrRosterModule';
+import ManagerStaffModule from '@/components/ManagerStaffModule';
 import ZoneSpaceStrip, { ZoneSpaceItem } from '@/components/ZoneSpaceStrip';
+import ManagerQrPrintModule from '@/components/ManagerQrPrintModule';
+import DailySalesReportModule from '@/components/DailySalesReportModule';
 import { DonutChartCard, VerticalBarChartCard } from '@/components/DashboardCharts';
+import NotificationsDrawer, {
+  NotificationBellButton,
+  WebNotificationItem,
+} from '@/components/NotificationsDrawer';
 
-type ManagerModule = 'overview' | 'floor' | 'reservations' | 'approvals' | 'menu' | 'hr' | 'config';
-
-const SHIFT_PRESETS = [
-  { name: 'Ca Sáng', start: '09:30', end: '17:30' },
-  { name: 'Ca Chiều', start: '14:00', end: '22:00' },
-  { name: 'Ca Tối', start: '17:00', end: '23:30' },
-  { name: 'Ca Gãy', start: '10:30', end: '14:30' },
-];
+type ManagerModule =
+  | 'overview'
+  | 'report'
+  | 'floor'
+  | 'reservations'
+  | 'approvals'
+  | 'menu'
+  | 'staff'
+  | 'hr'
+  | 'zones'
+  | 'qr'
+  | 'config';
 
 export default function ManagerWorkspacePage() {
   const navigate = useNavigate();
@@ -72,11 +87,15 @@ export default function ManagerWorkspacePage() {
   const [qrModalTable, setQrModalTable] = useState<FloorTable | null>(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [editingTable, setEditingTable] = useState<EditableTable | null>(null);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [zones, setZones] = useState<ZoneSpaceItem[]>([]);
   const [zoneFilter, setZoneFilter] = useState<string | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [serverNotifications, setServerNotifications] = useState<any[]>([]);
 
   const [dashboard, setDashboard] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
+  const [reportTick, setReportTick] = useState(0);
   const [menuItems, setMenuItems] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
   const [staffList, setStaffList] = useState<any[]>([]);
@@ -88,20 +107,6 @@ export default function ManagerWorkspacePage() {
   const [highValueThreshold, setHighValueThreshold] = useState(200000);
   const [staffVoidLimit, setStaffVoidLimit] = useState(50000);
 
-  // Form xếp lịch làm việc nhân viên (MGR-10)
-  const [schedUserId, setSchedUserId] = useState('');
-  const [schedDate, setSchedDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [schedShiftName, setSchedShiftName] = useState('Ca Chiều');
-  const [schedStart, setSchedStart] = useState('14:00');
-  const [schedEnd, setSchedEnd] = useState('22:00');
-  const [schedNote, setSchedNote] = useState('');
-
-  // Form thêm nhân viên nhanh
-  const [showAddStaff, setShowAddStaff] = useState(false);
-  const [newStaffUsername, setNewStaffUsername] = useState('');
-  const [newStaffName, setNewStaffName] = useState('');
-  const [newStaffRole, setNewStaffRole] = useState<'STAFF' | 'KDS'>('STAFF');
-
   // Sửa giá món inline, lọc tìm kiếm thực đơn & Modal Thêm/Sửa món
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
   const [editingPriceVal, setEditingPriceVal] = useState<number>(0);
@@ -112,28 +117,39 @@ export default function ManagerWorkspacePage() {
   const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
-  const flash = (msg: string) => {
+  const flashTimerRef = useRef<number | null>(null);
+  const flash = useCallback((msg: string) => {
     setNotice(msg);
-    setTimeout(() => setNotice(null), 4000);
-  };
+    if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => setNotice(null), 5000);
+  }, []);
+
+  const selectedTableIdRef = useRef<string | null>(selectedTableId);
+  useEffect(() => {
+    selectedTableIdRef.current = selectedTableId;
+  }, [selectedTableId]);
 
   const isManager = session?.user.role === 'MANAGER' || session?.user.role === 'ADMIN';
 
   const loadAll = useCallback(async () => {
     if (!session) return;
     try {
-      const [tablesData, reqData, menuData, resData] = await Promise.all([
+      const [tablesData, reqData, menuData, resData, notifRes] = await Promise.all([
         apiFetch<FloorTable[]>('/tables'),
         apiFetch<any[]>('/tables/quick-requests', { token: session.token }),
         apiFetch<any[]>('/menu/internal', { token: session.token }),
         apiFetch<any[]>('/reservations', { token: session.token }).catch(() => []),
+        apiFetch<{ unreadCount: number; items: any[] }>('/notifications/me', {
+          token: session.token,
+        }).catch(() => ({ unreadCount: 0, items: [] })),
       ]);
       setTables(tablesData);
       setRequests(reqData);
       setMenuItems(menuData);
       setReservations(resData);
+      setServerNotifications(notifRes.items || []);
 
-      if (!selectedTableId && tablesData.length > 0) {
+      if (!selectedTableIdRef.current && tablesData.length > 0) {
         const occupied = tablesData.find((t) => t.status !== 'EMPTY') || tablesData[0];
         setSelectedTableId(occupied.id);
       }
@@ -148,13 +164,10 @@ export default function ManagerWorkspacePage() {
         ]);
         setDashboard(dashData);
         setOrders(ordersData);
+    setReportTick((v) => v + 1);
         setStaffList(usersData);
         setSchedules(schedData);
         setZones(zoneData);
-        if (!schedUserId) {
-          const firstStaff = usersData.find((u) => u.role === 'STAFF' || u.role === 'KDS');
-          if (firstStaff) setSchedUserId(firstStaff.id);
-        }
         if (dashData?.branch) {
           setUndoSeconds(dashData.branch.undoSeconds);
           setHighValueThreshold(dashData.branch.highValueThreshold);
@@ -164,23 +177,99 @@ export default function ManagerWorkspacePage() {
     } catch {
       // keep existing UI state
     }
-  }, [session, isManager, selectedTableId, schedUserId]);
+  }, [session, isManager]);
+
+  const loadAllRef = useRef(loadAll);
+  useEffect(() => {
+    loadAllRef.current = loadAll;
+  }, [loadAll]);
 
   useEffect(() => {
     if (!session) return;
-    loadAll();
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'default'
+    ) {
+      Notification.requestPermission().catch(() => {});
+    }
+    loadAllRef.current();
+
+    const notifyDesktop = (title: string, body: string) => {
+      if (
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification(title, { body });
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    let debounceTimer: number | null = null;
+    const scheduleRefresh = () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        loadAllRef.current();
+      }, 120);
+    };
+
     const socket = createRealtimeSocket();
-    const refresh = () => loadAll();
-    socket.on('tables:updated', refresh);
-    socket.on('order:updated', refresh);
-    socket.on('approvals:updated', refresh);
-    socket.on('requests:updated', refresh);
-    socket.on('menu:updated', refresh);
-    socket.on('config:updated', refresh);
+    socket.on('connect', scheduleRefresh);
+    socket.on('tables:updated', scheduleRefresh);
+    socket.on('order:updated', scheduleRefresh);
+    socket.on('approvals:updated', () => {
+      flash('🔔 Có yêu cầu ngoại lệ mới cần xem xét');
+      scheduleRefresh();
+    });
+    socket.on('requests:updated', (req: any) => {
+      if (req?.status === 'PENDING' && req?.table?.name) {
+        const msg = `${req.table.name} vừa gọi: ${req.type}`;
+        flash(`🔔 ${msg}`);
+        notifyDesktop('Khách gọi phục vụ', msg);
+      }
+      scheduleRefresh();
+    });
+    socket.on('reservations:updated', (payload: any) => {
+      const r = payload?.reservation;
+      if (r) {
+        if (payload?.action === 'created') {
+          const msg = `${r.code} • ${r.guestName} (${r.guestCount} khách • ${r.zone})`;
+          flash(`🔔 Đặt bàn mới: ${msg}`);
+          notifyDesktop('Đặt bàn mới', msg);
+        } else if (payload?.action === 'deposit_confirmed') {
+          const msg = `Khách ${r.guestName} đã chuyển khoản cọc VietQR (${r.code})`;
+          flash(`✅ ${msg}`);
+          notifyDesktop('Đã nhận cọc đặt bàn', msg);
+        } else if (payload?.action === 'cancelled_by_guest') {
+          const msg = `Khách ${r.guestName} vừa hủy lịch đặt bàn ${r.code}`;
+          flash(`⚠️ ${msg}`);
+          notifyDesktop('Khách hủy đặt bàn', msg);
+        }
+      }
+      scheduleRefresh();
+    });
+    socket.on('menu:updated', scheduleRefresh);
+    socket.on('zones:updated', scheduleRefresh);
+    socket.on('users:updated', scheduleRefresh);
+    socket.on('config:updated', scheduleRefresh);
+    socket.on('schedules:updated', scheduleRefresh);
+    socket.on('notification:new', (payload: any) => {
+      if (payload?.userId === session.user.id && payload?.notification) {
+        const n = payload.notification;
+        flash(`🔔 ${n.title}: ${n.body}`);
+        notifyDesktop(n.title, n.body);
+        scheduleRefresh();
+      }
+    });
     return () => {
+      if (debounceTimer) window.clearTimeout(debounceTimer);
       socket.disconnect();
     };
-  }, [session, loadAll]);
+  }, [session, flash]);
 
   if (!session) {
     return <Navigate to="/login" replace />;
@@ -357,106 +446,6 @@ export default function ManagerWorkspacePage() {
     loadAll();
   };
 
-  // ===== ACTIONS: NHÂN SỰ & XẾP LỊCH LÀM VIỆC (MGR-10, MGR-11) =====
-  const createSchedule = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!schedUserId) return;
-    await apiFetch('/admin/schedules', {
-      method: 'POST',
-      token: session.token,
-      body: JSON.stringify({
-        userId: schedUserId,
-        workDate: schedDate,
-        shiftName: schedShiftName,
-        startTime: schedStart,
-        endTime: schedEnd,
-        note: schedNote || undefined,
-      }),
-    });
-    setSchedNote('');
-    flash(`Đã xếp lịch ${schedShiftName} (${schedStart} – ${schedEnd}) thành công!`);
-    loadAll();
-  };
-
-  const updateScheduleStatus = async (id: string, status: string) => {
-    await apiFetch(`/admin/schedules/${id}`, {
-      method: 'PATCH',
-      token: session.token,
-      body: JSON.stringify({ status }),
-    });
-    loadAll();
-  };
-
-  const updateScheduleBonusPenalty = async (id: string, field: 'bonus' | 'penalty', current: number) => {
-    const input = window.prompt(
-      field === 'bonus' ? 'Nhập tiền thưởng ca (VNĐ):' : 'Nhập tiền phạt đi trễ/lỗi (VNĐ):',
-      String(current),
-    );
-    if (input === null) return;
-    const num = Math.max(0, Number(input) || 0);
-    await apiFetch(`/admin/schedules/${id}`, {
-      method: 'PATCH',
-      token: session.token,
-      body: JSON.stringify({ [field]: num }),
-    });
-    flash('Đã cập nhật thưởng/phạt ca làm việc!');
-    loadAll();
-  };
-
-  const deleteSchedule = async (id: string) => {
-    await apiFetch(`/admin/schedules/${id}`, { method: 'DELETE', token: session.token });
-    flash('Đã xóa lịch làm việc.');
-    loadAll();
-  };
-
-  const createStaffAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await apiFetch('/admin/users', {
-        method: 'POST',
-        token: session.token,
-        body: JSON.stringify({
-          username: newStaffUsername,
-          password: '123456',
-          fullName: newStaffName,
-          role: newStaffRole,
-        }),
-      });
-      setShowAddStaff(false);
-      setNewStaffUsername('');
-      setNewStaffName('');
-      flash('Đã tạo tài khoản nhân viên mới (mật khẩu mặc định: 123456)!');
-      loadAll();
-    } catch (err: any) {
-      flash(err.message);
-    }
-  };
-
-  const exportTimesheetCsv = () => {
-    const header = ['Ngay', 'Nhan vien', 'Vai tro', 'Ca', 'Gio bat dau', 'Gio ket thuc', 'Trang thai', 'Thuong', 'Phat', 'Ghi chu'];
-    const rows = schedules.map((s) => [
-      s.workDate,
-      s.user?.fullName || '',
-      s.user?.role || '',
-      s.shiftName,
-      s.startTime,
-      s.endTime,
-      s.status,
-      s.bonus || 0,
-      s.penalty || 0,
-      (s.note || '').replace(/,/g, ';'),
-    ]);
-    const csv = '\uFEFF' + [header, ...rows].map((r) => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bang-cong-foodbeer-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    flash('Đã xuất file Bảng công CSV (mở trực tiếp bằng Excel)!');
-  };
-
   const saveConfig = async () => {
     await apiFetch('/admin/config', {
       method: 'PATCH',
@@ -486,6 +475,7 @@ export default function ManagerWorkspacePage() {
     managerOnly?: boolean;
   }> = [
     { id: 'overview', label: 'Dashboard Tổng quan', shortLabel: 'Dashboard', icon: LayoutDashboard },
+    { id: 'report', label: 'Doanh thu & Giao dịch', shortLabel: 'Báo cáo', icon: Receipt, managerOnly: true },
     { id: 'floor', label: 'Sơ đồ Bàn trực quan', shortLabel: 'Bàn', icon: LayoutGrid, badge: requests.length },
     {
       id: 'reservations',
@@ -503,11 +493,84 @@ export default function ManagerWorkspacePage() {
       managerOnly: true,
     },
     { id: 'menu', label: 'Thực đơn & Hết món', shortLabel: 'Menu', icon: UtensilsCrossed },
-    { id: 'hr', label: 'Nhân sự & Lịch làm việc', shortLabel: 'Nhân sự', icon: CalendarClock, managerOnly: true },
+    { id: 'staff', label: 'Quản lý Nhân sự', shortLabel: 'Nhân sự', icon: Users, managerOnly: true },
+    { id: 'hr', label: 'Phân lịch làm việc', shortLabel: 'Phân ca', icon: CalendarClock, managerOnly: true },
+    { id: 'zones', label: 'Khu vực & Không gian', shortLabel: 'Khu vực', icon: Images, managerOnly: true },
+    { id: 'qr', label: 'In mã QR Bàn', shortLabel: 'In QR', icon: QrCode },
     { id: 'config', label: 'Cấu hình Undo & Lọc', shortLabel: 'Cấu hình', icon: Settings, managerOnly: true },
   ];
 
   const visibleNavItems = navItems.filter((n) => !n.managerOnly || isManager);
+
+  // Bọc các module liên quan vào từng mục tổng rõ ràng (dùng cho Sidebar mở rộng/thu gọn)
+  const sidebarGroups: SidebarNavGroup[] = [
+    {
+      id: 'grp-overview',
+      label: 'Tổng quan & Báo cáo',
+      icon: LayoutDashboard,
+      items: [
+        { id: 'overview', label: 'Dashboard Tổng quan', icon: LayoutDashboard },
+        ...(isManager
+          ? [{ id: 'report', label: 'Doanh thu & Giao dịch', icon: Receipt }]
+          : []),
+      ],
+    },
+    {
+      id: 'grp-operations',
+      label: 'Vận hành phục vụ',
+      icon: LayoutGrid,
+      items: [
+        { id: 'floor', label: 'Sơ đồ Bàn', icon: LayoutGrid, badge: requests.length },
+        {
+          id: 'reservations',
+          label: 'Quản lý Đặt bàn',
+          icon: CalendarCheck2,
+          badge: reservations.filter(
+            (r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED',
+          ).length,
+        },
+        ...(isManager
+          ? [
+              {
+                id: 'approvals',
+                label: 'Duyệt Ngoại lệ',
+                icon: AlertTriangle,
+                badge: pendingApprovalsCount,
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      id: 'grp-catalog',
+      label: 'Không gian & Thực đơn',
+      icon: UtensilsCrossed,
+      items: [
+        { id: 'menu', label: 'Thực đơn & Hết món', icon: UtensilsCrossed },
+        ...(isManager ? [{ id: 'zones', label: 'Khu vực & Không gian', icon: Images }] : []),
+        { id: 'qr', label: 'In mã QR Bàn', icon: QrCode },
+      ],
+    },
+    ...(isManager
+      ? [
+          {
+            id: 'grp-hr',
+            label: 'Nhân sự & Lịch làm',
+            icon: Users,
+            items: [
+              { id: 'staff', label: 'Quản lý Nhân sự', icon: Users },
+              { id: 'hr', label: 'Phân lịch làm việc', icon: CalendarClock },
+            ],
+          },
+          {
+            id: 'grp-system',
+            label: 'Cấu hình vận hành',
+            icon: Settings,
+            directItemId: 'config',
+          },
+        ]
+      : []),
+  ];
 
   const selectedItems = selectedTable?.activeOrder?.batches?.flatMap((b) => b.items) || [];
   const selectedAwaitConfirm = selectedItems.filter((i) => i.status === 'AWAIT_STAFF_CONFIRM');
@@ -537,7 +600,7 @@ export default function ManagerWorkspacePage() {
         className={
           isModal
             ? 'p-5'
-            : 'sticky top-20 rounded-3xl border border-[#E5D9C8] bg-white p-5 shadow-md shadow-[#231914]/5'
+            : 'sticky top-[84px] max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl border border-[#E6DDD0] bg-white p-5 shadow-sm shadow-[#231914]/[0.04]'
         }
       >
         <div className="flex items-start justify-between gap-2 border-b border-[#EFE6DA] pb-4">
@@ -546,7 +609,7 @@ export default function ManagerWorkspacePage() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#8A796E]">
                 {selectedTable.zone} • {selectedTable.capacity} chỗ
               </span>
-              <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${statusPill.cls}`}>
+              <span className={`rounded-md px-2 py-0.5 text-[10.5px] font-extrabold ${statusPill.cls}`}>
                 {statusPill.text}
               </span>
             </div>
@@ -557,7 +620,7 @@ export default function ManagerWorkspacePage() {
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={() => setQrModalTable(selectedTable)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#D8CBB9] bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#231914] hover:border-[#DC531F] hover:text-[#DC531F]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DACB] bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#231914] hover:border-[#DC531F] hover:text-[#DC531F]"
             >
               <QrCode className="h-3.5 w-3.5" /> Mã QR
             </button>
@@ -577,47 +640,165 @@ export default function ManagerWorkspacePage() {
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
               <Ban className="h-6 w-6" />
             </div>
-            <p className="text-sm font-bold text-[#231914]">Bàn đang bị vô hiệu hóa</p>
+            <p className="text-sm font-bold text-[#231914]">Bàn đang tạm ngưng phục vụ</p>
             <p className="mt-1 text-xs text-[#746358]">
-              Bàn tạm ngưng phục vụ / bảo trì — không thể mở bàn và khóa đặt món qua QR.
+              Kích hoạt lại bàn để mở phiên phục vụ và nhận đơn qua QR.
             </p>
             {isManager && (
               <button
                 onClick={() => toggleDisableTable(selectedTable)}
                 className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-700"
               >
-                <CheckCircle2 className="h-4 w-4" /> Kích hoạt lại bàn này
+                <CheckCircle2 className="h-4 w-4" /> Kích hoạt lại bàn
               </button>
             )}
           </div>
         ) : selectedTable.status === 'EMPTY' ? (
-          <div className="py-6 text-center">
-            <p className="text-sm text-[#746358]">
-              Bàn đang trống — Mã QR hiện chỉ cho xem thực đơn (0 PIN).
-            </p>
+          <div className="py-5 text-center">
+            {selectedTable.heldReservation ? (() => {
+              const hr = selectedTable.heldReservation;
+              const isPaidHold = hr.type === 'PRE_ORDER' && Boolean(hr.depositPaidAt);
+              const holdEndMs = hr.holdUntil
+                ? new Date(hr.holdUntil).getTime()
+                : new Date(hr.reservedAt).getTime() + (isPaidHold ? 30 : 15) * 60 * 1000;
+              const isLate = Date.now() > new Date(hr.reservedAt).getTime();
+              const isOverdueHold = Date.now() > holdEndMs || (isPaidHold && Date.now() > new Date(hr.reservedAt).getTime() + 15 * 60 * 1000 && !hr.extendedMinutes);
+              return (
+                <div
+                  className={`mb-4 rounded-2xl border p-3.5 text-left ${
+                    isOverdueHold
+                      ? 'border-rose-300 bg-rose-50'
+                      : isLate
+                      ? 'border-amber-300 bg-amber-50'
+                      : 'border-sky-200 bg-sky-50'
+                  }`}
+                >
+                  <div
+                    className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                      isOverdueHold
+                        ? 'text-rose-700'
+                        : isLate
+                        ? 'text-amber-800'
+                        : 'text-sky-700'
+                    }`}
+                  >
+                    {isOverdueHold
+                      ? isPaidHold
+                        ? `Quá giờ giữ chỗ (Đã cọc) • ${hr.code}`
+                        : `Quá giờ giữ chỗ • ${hr.code}`
+                      : `Đang giữ chỗ đặt trước • ${hr.code}`}
+                  </div>
+                  <div className="mt-1 text-sm font-extrabold text-[#231914]">
+                    {hr.guestName} ({hr.guestCount} khách)
+                  </div>
+                  <div className="mt-0.5 text-xs font-semibold text-[#3F312A]">
+                    Giờ hẹn:{' '}
+                    {new Date(hr.reservedAt).toLocaleString('vi-VN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      day: '2-digit',
+                      month: '2-digit',
+                    })}{' '}
+                    • Giữ đến{' '}
+                    <b>
+                      {new Date(holdEndMs).toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </b>
+                    {' '}• SĐT: {hr.guestPhone}
+                  </div>
+                  {hr.assignedStaff && (
+                    <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-violet-800 ring-1 ring-violet-200">
+                      Phụ trách: {hr.assignedStaff.fullName}
+                    </div>
+                  )}
+                </div>
+              );
+            })() : (
+              <p className="text-sm text-[#746358]">
+                Bàn đang trống — sẵn sàng đón khách.
+              </p>
+            )}
             <button
               onClick={() => openTable(selectedTable.id)}
-              className="mt-4 w-full rounded-xl bg-[#231914] py-3.5 text-sm font-bold text-white hover:bg-black"
+              className="mt-2 w-full rounded-xl bg-[#231914] py-3 text-sm font-bold text-white hover:bg-black"
             >
-              Mở phiên bàn &amp; Kích hoạt QR
+              {selectedTable.heldReservation
+                ? `Mở bàn đón khách ${selectedTable.heldReservation.guestName}`
+                : 'Mở phiên bàn & Đón khách'}
             </button>
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="flex items-center justify-between rounded-2xl bg-[#FAF7F2] p-3.5">
-              <div>
-                <div className="text-[11px] text-[#8A796E]">Mã hóa đơn</div>
-                <div className="font-mono text-sm font-bold">
-                  {selectedTable.activeOrder?.orderNumber}
+            {/* Thẻ tổng quan phiên bàn: nổi bật phong cách POS, có khấu trừ cọc tự động */}
+            {(() => {
+              const total = selectedTable.activeOrder?.total || 0;
+              const paidAmt = selectedTable.activeOrder?.paidAmount || 0;
+              const due = selectedTable.activeOrder?.remainingDue ?? Math.max(0, total - paidAmt);
+              return (
+                <div className="overflow-hidden rounded-2xl bg-[#231914] p-4 text-white shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#CBB8A6]">
+                        Hóa đơn hiện tại
+                      </div>
+                      <div className="mt-0.5 font-mono text-sm font-bold text-white">
+                        {selectedTable.activeOrder?.orderNumber}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#CBB8A6]">
+                        {paidAmt > 0 ? 'Còn phải thu' : 'Tạm tính'}
+                      </div>
+                      <div className="mt-0.5 font-display text-2xl font-extrabold tabular-nums text-[#F58F66]">
+                        {formatVnd(due)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {paidAmt > 0 && (
+                    <div className="mt-2.5 flex items-center justify-between rounded-xl bg-white/10 px-3 py-2 text-[11px]">
+                      <span className="text-[#E6D6C7]">
+                        Tổng món: <b className="tabular-nums text-white">{formatVnd(total)}</b>
+                      </span>
+                      <span className="font-extrabold tabular-nums text-emerald-300">
+                        Đã cọc: -{formatVnd(paidAmt)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-center">
+                    <div className="rounded-xl bg-white/10 px-2 py-1.5">
+                      <div className="text-[10px] text-[#CBB8A6]">Khách</div>
+                      <div className="text-xs font-extrabold tabular-nums">
+                        {selectedTable.guestCount || selectedTable.capacity}/
+                        {selectedTable.capacity}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white/10 px-2 py-1.5">
+                      <div className="text-[10px] text-[#CBB8A6]">Thời gian</div>
+                      <div className="text-xs font-extrabold tabular-nums">
+                        {selectedTable.openedAt
+                          ? `${Math.max(
+                              1,
+                              Math.floor(
+                                (Date.now() - new Date(selectedTable.openedAt).getTime()) / 60000,
+                              ),
+                            )} phút`
+                          : 'Vừa mở'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white/10 px-2 py-1.5">
+                      <div className="text-[10px] text-[#CBB8A6]">Số món</div>
+                      <div className="text-xs font-extrabold tabular-nums">
+                        {selectedItems.length} món
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div className="text-right">
-                <div className="text-[11px] text-[#8A796E]">Tạm tính</div>
-                <div className="font-display text-xl font-extrabold text-[#DC531F]">
-                  {formatVnd(selectedTable.activeOrder?.total || 0)}
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {selectedAwaitConfirm.length > 0 && (
               <div className="space-y-2 rounded-2xl border border-[#DC531F]/40 bg-[#FCECE4] p-3">
@@ -645,11 +826,33 @@ export default function ManagerWorkspacePage() {
 
             <div className="max-h-60 space-y-2 overflow-y-auto">
               {selectedItems.length === 0 ? (
-                <div className="py-4 text-center text-xs text-[#8A796E]">
-                  Chưa có món nào được đặt cho bàn này.
+                <div className="rounded-2xl border border-dashed border-[#DFD4C5] bg-[#FAF7F2] px-4 py-5 text-center">
+                  <p className="text-xs font-semibold text-[#5E4E45]">
+                    Chưa có món nào trên hóa đơn bàn này.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setOrderModalOpen(true)}
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#DC531F] px-4 py-2 text-xs font-extrabold text-white shadow-sm shadow-[#DC531F]/20 transition hover:bg-[#B94114]"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Mở thực đơn gọi món hộ
+                  </button>
                 </div>
               ) : (
-                selectedItems.map((it) => (
+                <>
+                  <div className="flex items-center justify-between pb-1">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#746358]">
+                      Danh sách món ({selectedItems.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOrderModalOpen(true)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#FCECE4] px-2.5 py-1 text-[11px] font-extrabold text-[#DC531F] hover:bg-[#DC531F] hover:text-white"
+                    >
+                      <Plus className="h-3 w-3" /> Gọi thêm món
+                    </button>
+                  </div>
+                  {selectedItems.map((it) => (
                   <div
                     key={it.id}
                     className="flex items-center justify-between gap-2 rounded-xl border border-[#EFE6DA] bg-[#FAF7F2] p-2.5 text-xs"
@@ -680,41 +883,48 @@ export default function ManagerWorkspacePage() {
                       )}
                     </div>
                   </div>
-                ))
+                ))}
+                </>
               )}
             </div>
 
-            {selectedTable.activeOrder && (
-              <div className="space-y-2 border-t border-[#EFE6DA] pt-3">
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => printPreBill(selectedTable.activeOrder!.id)}
-                    className="flex-1 rounded-xl border border-[#DC531F] bg-[#FCECE4] py-2.5 text-xs font-bold text-[#DC531F]"
-                  >
-                    Tạm tính 80mm
-                  </button>
-                  <button
-                    onClick={() =>
-                      payCash(selectedTable.activeOrder!.id, selectedTable.activeOrder!.total)
-                    }
-                    className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                  >
-                    Thu tiền mặt
-                  </button>
+            {selectedTable.activeOrder && (() => {
+              const due =
+                selectedTable.activeOrder.remainingDue ??
+                Math.max(
+                  0,
+                  selectedTable.activeOrder.total - (selectedTable.activeOrder.paidAmount || 0),
+                );
+              return (
+                <div className="space-y-2 border-t border-[#EFE6DA] pt-3">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => printPreBill(selectedTable.activeOrder!.id)}
+                      className="flex-1 rounded-xl border border-[#DC531F] bg-[#FCECE4] py-2.5 text-xs font-bold text-[#DC531F]"
+                    >
+                      Tạm tính 80mm
+                    </button>
+                    <button
+                      onClick={() => payCash(selectedTable.activeOrder!.id, due)}
+                      className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      Thu tiền ({formatVnd(due)})
+                    </button>
+                  </div>
+                  {selectedTable.activeOrder.total === 0 && (
+                    <button
+                      onClick={() => {
+                        closeTable(selectedTable.id);
+                        if (isModal) setMobileTableSheetOpen(false);
+                      }}
+                      className="w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] py-2 text-xs font-semibold text-[#5E4E45]"
+                    >
+                      Đóng bàn trống
+                    </button>
+                  )}
                 </div>
-                {selectedTable.activeOrder.total === 0 && (
-                  <button
-                    onClick={() => {
-                      closeTable(selectedTable.id);
-                      if (isModal) setMobileTableSheetOpen(false);
-                    }}
-                    className="w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] py-2 text-xs font-semibold text-[#5E4E45]"
-                  >
-                    Đóng bàn trống
-                  </button>
-                )}
-              </div>
-            )}
+              );
+            })()}
           </div>
         )}
 
@@ -785,11 +995,11 @@ export default function ManagerWorkspacePage() {
 
   return (
     <div className="flex min-h-screen bg-[#FAF7F2] text-[#231914]">
-      {/* SIDEBAR SOFT UI ICON RAIL CHO MANAGER (sticky h-screen, có Hồ sơ & Đăng xuất) */}
+      {/* SIDEBAR SOFT UI CÓ PHÓNG TO / THU NHỎ & BỌC NHÓM MODULE */}
       <SoftIconSidebar
         variant="light"
         session={session}
-        items={visibleNavItems}
+        groups={sidebarGroups}
         activeId={activeModule}
         onSelect={(id) => setActiveModule(id as ManagerModule)}
         extraLinks={[
@@ -818,9 +1028,6 @@ export default function ManagerWorkspacePage() {
               <h1 className="truncate font-display text-lg font-bold text-[#231914] sm:text-xl">
                 {navItems.find((n) => n.id === activeModule)?.label}
               </h1>
-              <p className="hidden text-xs text-[#746358] sm:block">
-                Quản lý vận hành ca trực — Tách biệt hoàn toàn khỏi tài chính COGS của Admin
-              </p>
             </div>
           </div>
 
@@ -831,6 +1038,17 @@ export default function ManagerWorkspacePage() {
             >
               <Printer className="h-3.5 w-3.5 text-[#DC531F]" /> KDS
             </Link>
+            <NotificationBellButton
+              count={
+                serverNotifications.filter((n) => !n.isRead).length +
+                requests.length +
+                (isManager ? pendingApprovalsCount : 0) +
+                reservations.filter(
+                  (r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED',
+                ).length
+              }
+              onClick={() => setNotifOpen(true)}
+            />
             <button
               onClick={loadAll}
               className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8DDD0] bg-white text-[#5E4E45]"
@@ -863,6 +1081,21 @@ export default function ManagerWorkspacePage() {
             const stdResCount = activeRes.filter((r) => r.type === 'STANDARD').length;
             const preResCount = activeRes.filter((r) => r.type === 'PRE_ORDER').length;
 
+            const todayIso = new Date().toISOString().slice(0, 10);
+            const scheduledTodayIds = new Set(
+              schedules
+                .filter((s) => s.workDate === todayIso)
+                .map((s) => s.userId || s.user?.id),
+            );
+            const unscheduledToday = isManager
+              ? staffList.filter(
+                  (u) =>
+                    u.isActive !== false &&
+                    (u.role === 'STAFF' || u.role === 'KDS') &&
+                    !scheduledTodayIds.has(u.id),
+                )
+              : [];
+
             // Dữ liệu biểu đồ công suất theo khu vực
             const zoneNames = Array.from(
               new Set([...zones.map((z) => z.name), ...tables.map((t) => t.zone)]),
@@ -888,6 +1121,34 @@ export default function ManagerWorkspacePage() {
 
             return (
               <div className="space-y-6">
+                {/* Cảnh báo Nhân sự chưa xếp lịch hôm nay (dành cho Manager) */}
+                {isManager && unscheduledToday.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-amber-200 bg-amber-50/90 px-5 py-4">
+                    <div>
+                      <div className="text-sm font-extrabold text-amber-950">
+                        {unscheduledToday.length} nhân sự chưa được xếp lịch làm việc hôm nay ({todayIso})
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {unscheduledToday.map((u) => (
+                          <span
+                            key={u.id}
+                            className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-xs font-bold text-[#231914]"
+                          >
+                            {u.fullName} ({u.role})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveModule('hr')}
+                      className="rounded-full bg-[#231914] px-4 py-2 text-xs font-bold text-white hover:bg-black"
+                    >
+                      + Xếp lịch ngay →
+                    </button>
+                  </div>
+                )}
+
                 {/* Hàng 1: 4 thẻ KPI tiêu chuẩn đúng phân quyền role */}
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                   <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
@@ -1015,11 +1276,6 @@ export default function ManagerWorkspacePage() {
                         <h3 className="font-display text-lg font-bold text-[#231914]">
                           {isManager ? 'Lịch Đặt bàn & Ca trực sắp tới' : 'Việc cần xử lý ngay tại sàn'}
                         </h3>
-                        <p className="text-xs text-[#746358]">
-                          {isManager
-                            ? 'Giám sát nhanh khách đặt bàn và lịch phân công nhân viên (COGS ẩn với Quản lý)'
-                            : 'Theo dõi khách gọi phục vụ nhanh và lịch đặt bàn chuẩn bị đón'}
-                        </p>
                       </div>
                       <button
                         type="button"
@@ -1123,49 +1379,98 @@ export default function ManagerWorkspacePage() {
               )}
 
               <div className="grid gap-6 xl:grid-cols-12">
-                {/* Bên trái (8/12): Thanh lọc Khu vực siêu gọn + Sơ đồ Bàn ngay đầu trang */}
-                <div className="space-y-4 xl:col-span-8">
-                  {isManager && (
-                    <ZoneSpaceStrip
-                      compact
-                      token={session.token}
-                      zones={zones}
-                      tableCounts={tables.reduce<Record<string, number>>((acc, t) => {
-                        acc[t.zone] = (acc[t.zone] || 0) + 1;
-                        return acc;
-                      }, {})}
-                      selectedZoneFilter={zoneFilter}
-                      onSelectZoneFilter={setZoneFilter}
-                      onChanged={(msg) => {
-                        flash(msg);
-                        loadAll();
-                      }}
-                      rightAction={
-                        <button
-                          onClick={() => {
-                            setEditingTable(null);
-                            setTableModalOpen(true);
-                          }}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#DC531F] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#B94114]"
-                        >
-                          <Plus className="h-3.5 w-3.5" /> Thêm bàn
-                        </button>
-                      }
-                    />
-                  )}
-
+                {/* Bên trái (8/12): Khối điều khiển thống nhất (Tab Khu vực + Tìm kiếm + Trạng thái) & Sơ đồ Bàn */}
+                <div className="xl:col-span-8">
                   <VisualFloorPlan
                     tables={zoneFilter ? tables.filter((t) => t.zone === zoneFilter) : tables}
                     selectedTableId={selectedTable?.id ?? null}
                     onSelect={handleSelectTable}
                     onOpenQr={(t) => setQrModalTable(t)}
+                    activeZoneFilter={zoneFilter}
+                    onFocusZone={setZoneFilter}
+                    topHeader={
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE7DC] px-4 pt-2 sm:px-5">
+                        <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+                          <button
+                            type="button"
+                            onClick={() => setZoneFilter(null)}
+                            className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-xs font-bold outline-none transition ${
+                              !zoneFilter ? 'text-[#231914]' : 'text-[#746358] hover:text-[#231914]'
+                            }`}
+                          >
+                            <span>Tất cả khu</span>
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-extrabold tabular-nums ${
+                                !zoneFilter
+                                  ? 'bg-[#231914] text-white'
+                                  : 'bg-[#F3ECE1] text-[#6B5A4E]'
+                              }`}
+                            >
+                              {tables.length}
+                            </span>
+                            {!zoneFilter && (
+                              <span className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-full bg-[#DC531F]" />
+                            )}
+                          </button>
+                          {(zones.length > 0
+                            ? zones.map((z) => z.name)
+                            : Array.from(new Set(tables.map((t) => t.zone)))
+                          ).map((zName) => {
+                            const active = zoneFilter === zName;
+                            const count = tables.filter((t) => t.zone === zName).length;
+                            return (
+                              <button
+                                key={zName}
+                                type="button"
+                                onClick={() => setZoneFilter(active ? null : zName)}
+                                className={`relative inline-flex shrink-0 items-center gap-2 px-3 py-3 text-xs font-bold outline-none transition ${
+                                  active
+                                    ? 'text-[#DC531F]'
+                                    : 'text-[#746358] hover:text-[#231914]'
+                                }`}
+                              >
+                                <span>{zName}</span>
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-extrabold tabular-nums ${
+                                    active
+                                      ? 'bg-[#FCECE4] text-[#DC531F]'
+                                      : 'bg-[#F3ECE1] text-[#6B5A4E]'
+                                  }`}
+                                >
+                                  {count}
+                                </span>
+                                {active && (
+                                  <span className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-full bg-[#DC531F]" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {isManager && (
+                          <div className="flex shrink-0 items-center pb-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTable(null);
+                                setTableModalOpen(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#DC531F] px-3.5 py-2 text-xs font-extrabold text-white shadow-sm shadow-[#DC531F]/20 hover:bg-[#B94114]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              <span>{zoneFilter ? `Thêm vào ${zoneFilter}` : 'Thêm bàn'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    }
                   />
                 </div>
 
-                {/* Bên phải (4/12): Panel chi tiết bàn cố định trên Desktop (>= xl) */}
-                <div className="hidden xl:col-span-4 xl:block">
+                {/* Bên phải (4/12): Cột kéo hết chiều cao danh sách bàn để card Sticky trượt mượt theo khi cuộn */}
+                <aside className="hidden xl:col-span-4 xl:block">
                   {renderTableDetailPanel(false)}
-                </div>
+                </aside>
               </div>
             </>
           )}
@@ -1175,6 +1480,9 @@ export default function ManagerWorkspacePage() {
             <ManagerReservationsModule
               token={session.token}
               reservations={reservations}
+              tables={tables}
+              staffList={staffList}
+              schedules={schedules}
               onRefresh={loadAll}
               onFlash={flash}
             />
@@ -1524,257 +1832,70 @@ export default function ManagerWorkspacePage() {
             );
           })()}
 
-          {/* ================= MODULE 4: QUẢN LÝ NHÂN SỰ & XẾP LỊCH LÀM VIỆC ================= */}
+          {/* ================= MODULE 4A: QUẢN LÝ NHÂN SỰ DƯỚI QUYỀN (RIÊNG BIỆT) ================= */}
+          {activeModule === 'staff' && isManager && (
+            <ManagerStaffModule
+              token={session.token}
+              actorRole={session.user.role}
+              staffList={staffList}
+              onRefresh={loadAll}
+              onFlash={flash}
+            />
+          )}
+
+          {/* ================= MODULE 4B: PHÂN LỊCH LÀM VIỆC (PHÂN CA TAY + IMPORT EXCEL) ================= */}
           {activeModule === 'hr' && isManager && (
-            <div className="space-y-6">
-              <div className="grid gap-6 lg:grid-cols-12">
-                {/* Form tự set thời gian làm việc cho nhân viên */}
-                <form
-                  onSubmit={createSchedule}
-                  className="rounded-3xl border border-[#E8DDD0] bg-white p-6 shadow-sm lg:col-span-5"
-                >
-                  <div className="mb-4 flex items-center justify-between">
-                    <h2 className="flex items-center gap-2 font-display text-lg font-bold text-[#231914]">
-                      <CalendarClock className="h-5 w-5 text-[#DC531F]" />
-                      Set Giờ Làm Việc Nhân Viên
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddStaff((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#FCECE4] px-3 py-1 text-[11px] font-bold text-[#DC531F]"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" /> Thêm NV
-                    </button>
-                  </div>
+            <ManagerHrRosterModule
+              token={session.token}
+              actorRole={session.user.role}
+              staffList={staffList}
+              schedules={schedules}
+              onRefresh={loadAll}
+              onFlash={flash}
+            />
+          )}
 
-                  {/* Form thêm nhân viên nhanh */}
-                  {showAddStaff && (
-                    <div className="mb-4 space-y-2.5 rounded-2xl border border-[#DC531F]/30 bg-[#FAF7F2] p-3.5 text-xs">
-                      <div className="font-bold text-[#DC531F]">Tạo nhân viên mới (MK: 123456)</div>
-                      <input
-                        placeholder="Họ tên (VD: Phạm Gia Bảo)"
-                        value={newStaffName}
-                        onChange={(e) => setNewStaffName(e.target.value)}
-                        className="w-full rounded-xl border border-[#DFD4C5] bg-white px-3 py-2"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          placeholder="Username (vd: staff3)"
-                          value={newStaffUsername}
-                          onChange={(e) => setNewStaffUsername(e.target.value)}
-                          className="rounded-xl border border-[#DFD4C5] bg-white px-3 py-2"
-                        />
-                        <select
-                          value={newStaffRole}
-                          onChange={(e) => setNewStaffRole(e.target.value as 'STAFF' | 'KDS')}
-                          className="rounded-xl border border-[#DFD4C5] bg-white px-3 py-2"
-                        >
-                          <option value="STAFF">Nhân viên (STAFF)</option>
-                          <option value="KDS">Bếp / Bar (KDS)</option>
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={createStaffAccount}
-                        className="w-full rounded-xl bg-[#231914] py-2 font-bold text-white"
-                      >
-                        Lưu nhân viên mới
-                      </button>
-                    </div>
-                  )}
+          {/* ================= MODULE KHU VỰC & KHÔNG GIAN RIÊNG BIỆT ================= */}
+          {activeModule === 'zones' && isManager && (
+            <ZoneSpaceStrip
+              token={session.token}
+              zones={zones}
+              tableCounts={tables.reduce<Record<string, number>>((acc, t) => {
+                acc[t.zone] = (acc[t.zone] || 0) + 1;
+                return acc;
+              }, {})}
+              onSelectZoneFilter={(zName) => {
+                if (zName) {
+                  setZoneFilter(zName);
+                  setActiveModule('floor');
+                }
+              }}
+              onChanged={(msg) => {
+                flash(msg);
+                loadAll();
+              }}
+            />
+          )}
 
-                  <div className="space-y-3.5 text-xs">
-                    <div>
-                      <label className="font-semibold text-[#5E4E45]">Chọn nhân viên</label>
-                      <select
-                        required
-                        value={schedUserId}
-                        onChange={(e) => setSchedUserId(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 text-sm font-medium text-[#231914]"
-                      >
-                        {staffList.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.fullName} ({u.role})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+          {/* ================= MODULE DOANH THU, MÓN ĐÃ GỌI & GIAO DỊCH ================= */}
+          {activeModule === 'report' && isManager && (
+            <DailySalesReportModule
+              token={session.token}
+              isAdmin={session.user.role === 'ADMIN'}
+              refreshSignal={reportTick}
+              onFlash={flash}
+            />
+          )}
 
-                    <div>
-                      <label className="font-semibold text-[#5E4E45]">Ngày làm việc</label>
-                      <input
-                        type="date"
-                        required
-                        value={schedDate}
-                        onChange={(e) => setSchedDate(e.target.value)}
-                        className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#231914]"
-                      />
-                    </div>
-
-                    {/* Chọn nhanh khung giờ mẫu */}
-                    <div>
-                      <label className="font-semibold text-[#5E4E45]">Chọn nhanh mẫu ca</label>
-                      <div className="mt-1.5 grid grid-cols-2 gap-2">
-                        {SHIFT_PRESETS.map((p) => (
-                          <button
-                            key={p.name}
-                            type="button"
-                            onClick={() => {
-                              setSchedShiftName(p.name);
-                              setSchedStart(p.start);
-                              setSchedEnd(p.end);
-                            }}
-                            className={`rounded-xl border px-3 py-2 text-left transition ${
-                              schedShiftName === p.name
-                                ? 'border-[#DC531F] bg-[#FCECE4] text-[#DC531F]'
-                                : 'border-[#E8DDD0] bg-[#FAF7F2] text-[#5E4E45]'
-                            }`}
-                          >
-                            <div className="font-bold">{p.name}</div>
-                            <div className="text-[10px]">
-                              {p.start} – {p.end}
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Tự set giờ bắt đầu & kết thúc tùy chỉnh */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="font-semibold text-[#5E4E45]">Giờ vào ca</label>
-                        <input
-                          type="time"
-                          required
-                          value={schedStart}
-                          onChange={(e) => setSchedStart(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3 py-2.5 text-sm font-bold text-[#231914]"
-                        />
-                      </div>
-                      <div>
-                        <label className="font-semibold text-[#5E4E45]">Giờ tan ca</label>
-                        <input
-                          type="time"
-                          required
-                          value={schedEnd}
-                          onChange={(e) => setSchedEnd(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3 py-2.5 text-sm font-bold text-[#231914]"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="font-semibold text-[#5E4E45]">Vị trí / Ghi chú ca</label>
-                      <input
-                        value={schedNote}
-                        onChange={(e) => setSchedNote(e.target.value)}
-                        placeholder="VD: Trực khu Sân vườn, mở bàn..."
-                        className="mt-1 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#231914]"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#DC531F] py-3 text-sm font-bold text-white shadow-md shadow-[#DC531F]/20 hover:bg-[#B94114]"
-                    >
-                      <Plus className="h-4 w-4" /> Xếp lịch làm việc
-                    </button>
-                  </div>
-                </form>
-
-                {/* Bảng Lịch làm việc, Chấm công & Xuất Excel CSV */}
-                <div className="rounded-3xl border border-[#E8DDD0] bg-white p-6 shadow-sm lg:col-span-7">
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="font-display text-lg font-bold text-[#231914]">
-                        Lịch làm việc &amp; Bảng công ({schedules.length} ca)
-                      </h2>
-                      <p className="text-xs text-[#746358]">
-                        Quản lý check-in ca, thưởng/phạt và xuất file CSV tính lương (MGR-11)
-                      </p>
-                    </div>
-                    <button
-                      onClick={exportTimesheetCsv}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#231914] px-4 py-2 text-xs font-bold text-white hover:bg-black"
-                    >
-                      <Download className="h-3.5 w-3.5" /> Xuất Excel / CSV
-                    </button>
-                  </div>
-
-                  <div className="max-h-[520px] space-y-2.5 overflow-y-auto">
-                    {schedules.map((s) => (
-                      <div
-                        key={s.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE6DA] bg-[#FAF7F2] p-3.5 text-xs"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="rounded-lg bg-[#231914] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
-                              {s.workDate}
-                            </span>
-                            <span className="font-bold text-[#231914]">{s.user?.fullName}</span>
-                            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#746358]">
-                              {s.user?.role}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 font-semibold text-[#DC531F]">
-                            {s.shiftName}: {s.startTime} – {s.endTime}
-                            {s.note ? (
-                              <span className="ml-2 font-normal text-[#746358]">• {s.note}</span>
-                            ) : null}
-                          </div>
-                          {(s.bonus > 0 || s.penalty > 0) && (
-                            <div className="mt-1 flex gap-3 text-[11px]">
-                              {s.bonus > 0 && (
-                                <span className="font-bold text-emerald-700">
-                                  +Thưởng: {formatVnd(s.bonus)}
-                                </span>
-                              )}
-                              {s.penalty > 0 && (
-                                <span className="font-bold text-rose-700">
-                                  -Phạt: {formatVnd(s.penalty)}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <select
-                            value={s.status}
-                            onChange={(e) => updateScheduleStatus(s.id, e.target.value)}
-                            className="rounded-lg border border-[#DFD4C5] bg-white px-2 py-1 text-[11px] font-bold"
-                          >
-                            <option value="SCHEDULED">Đã xếp ca</option>
-                            <option value="CHECKED_IN">Đang trực</option>
-                            <option value="COMPLETED">Hoàn thành</option>
-                            <option value="OFF">Xin nghỉ</option>
-                          </select>
-                          <button
-                            onClick={() => updateScheduleBonusPenalty(s.id, 'bonus', s.bonus)}
-                            className="rounded-lg bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-800"
-                          >
-                            +Thưởng
-                          </button>
-                          <button
-                            onClick={() => updateScheduleBonusPenalty(s.id, 'penalty', s.penalty)}
-                            className="rounded-lg bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800"
-                          >
-                            -Phạt
-                          </button>
-                          <button
-                            onClick={() => deleteSchedule(s.id)}
-                            className="rounded-lg bg-rose-100 p-1.5 text-rose-700"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+          {/* ================= MODULE IN MÃ QR BÀN ================= */}
+          {activeModule === 'qr' && (
+            <ManagerQrPrintModule
+              token={session.token}
+              tables={tables}
+              isManager={isManager}
+              onRefresh={loadAll}
+              onFlash={flash}
+            />
           )}
 
           {/* ================= MODULE 5: CẤU HÌNH UNDO & LỌC NGẦM ================= */}
@@ -1980,8 +2101,34 @@ export default function ManagerWorkspacePage() {
             new Set([...zones.map((z) => z.name), ...tables.map((t) => t.zone)]),
           )}
           initialTable={editingTable}
+          lockedZone={!editingTable ? zoneFilter : null}
+          defaultCapacity={(() => {
+            if (editingTable || !zoneFilter) return 4;
+            const z = zones.find((x) => x.name === zoneFilter);
+            const nums = (z?.capacityText || '').match(/\d+/g)?.map(Number) || [];
+            if (nums.length > 0) return nums[nums.length - 1];
+            return zoneFilter.toUpperCase().includes('VIP') ? 12 : 4;
+          })()}
           onClose={() => setTableModalOpen(false)}
           onSaved={(msg) => {
+            flash(msg);
+            loadAll();
+          }}
+        />
+      )}
+
+      {/* Modal Gọi món hộ trực tiếp tại chỗ (không cần mở tab mới) */}
+      {orderModalOpen && selectedTable && (
+        <StaffOrderModal
+          token={session.token}
+          table={{
+            id: selectedTable.id,
+            name: selectedTable.name,
+            zone: selectedTable.zone,
+          }}
+          menuItems={menuItems}
+          onClose={() => setOrderModalOpen(false)}
+          onOrdered={(msg) => {
             flash(msg);
             loadAll();
           }}
@@ -2058,6 +2205,107 @@ export default function ManagerWorkspacePage() {
           </div>
         </div>
       )}
+      {/* Trung tâm Thông báo Web đồng bộ Mobile */}
+      <NotificationsDrawer
+        open={notifOpen}
+        onClose={() => setNotifOpen(false)}
+        roleLabel={session.user.role}
+        items={(() => {
+          const list: WebNotificationItem[] = [];
+          serverNotifications.forEach((n) =>
+            list.push({
+              id: `srv-${n.id}`,
+              title: n.title || 'Thông báo lịch làm việc',
+              message: n.body || '',
+              category: 'schedule',
+              timeLabel: n.createdAt
+                ? new Date(n.createdAt).toLocaleTimeString('vi-VN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })
+                : 'Mới',
+              actionLabel: 'Xem lịch ca',
+              onAction: () => {
+                apiFetch(`/notifications/${n.id}/read`, {
+                  method: 'PATCH',
+                  token: session.token,
+                }).catch(() => {});
+                if (isManager) {
+                  setActiveModule('hr');
+                } else {
+                  navigate('/profile');
+                }
+              },
+            }),
+          );
+          requests.forEach((r) =>
+            list.push({
+              id: `req-${r.id}`,
+              title: `${r.table?.name || 'Bàn'} gọi phục vụ nhanh`,
+              message: `Khách yêu cầu: ${r.type}`,
+              category: 'urgent',
+              timeLabel: 'Đang chờ',
+              actionLabel: 'Mở sơ đồ bàn',
+              onAction: () => setActiveModule('floor'),
+            }),
+          );
+          if (isManager && dashboard?.pendingApprovals?.length) {
+            dashboard.pendingApprovals.forEach((a: any) =>
+              list.push({
+                id: `app-${a.id}`,
+                title: `Yêu cầu ngoại lệ ${a.type}`,
+                message: `Lý do: ${a.reason || 'Chờ quản lý duyệt'}`,
+                category: 'urgent',
+                timeLabel: 'Chờ duyệt',
+                actionLabel: 'Duyệt ngay',
+                onAction: () => setActiveModule('approvals'),
+              }),
+            );
+          }
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const schedIds = new Set(
+            schedules.filter((s) => s.workDate === todayIso).map((s) => s.userId || s.user?.id),
+          );
+          const unsched = isManager
+            ? staffList.filter(
+                (u) =>
+                  u.isActive !== false &&
+                  (u.role === 'STAFF' || u.role === 'KDS') &&
+                  !schedIds.has(u.id),
+              )
+            : [];
+          if (unsched.length > 0) {
+            list.push({
+              id: `unsched-${todayIso}`,
+              title: `${unsched.length} nhân sự chưa có lịch hôm nay`,
+              message: unsched.map((u) => u.fullName).join(', '),
+              category: 'schedule',
+              timeLabel: todayIso,
+              actionLabel: 'Xếp ca ngay',
+              onAction: () => setActiveModule('hr'),
+            });
+          }
+          reservations
+            .filter((r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED')
+            .slice(0, 5)
+            .forEach((r) =>
+              list.push({
+                id: `res-${r.id}`,
+                title: `Đặt bàn ${r.code} • ${r.guestName} (${r.guestCount} khách)`,
+                message: `Khu ${r.zone} • ${
+                  r.type === 'PRE_ORDER'
+                    ? `Kèm món (Cọc ${formatVnd(r.depositAmount)})`
+                    : 'Bàn thường 0đ'
+                }`,
+                category: 'booking',
+                timeLabel: r.status === 'PENDING_DEPOSIT' ? 'Chờ cọc' : 'Đã xác nhận',
+                actionLabel: 'Quản lý đặt bàn',
+                onAction: () => setActiveModule('reservations'),
+              }),
+            );
+          return list;
+        })()}
+      />
     </div>
   );
 }

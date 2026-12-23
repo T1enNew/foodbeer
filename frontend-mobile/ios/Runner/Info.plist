@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>FoodBeer cần quyền truy cập thư viện ảnh để tải ảnh khu vực và thực đơn.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>FoodBeer cần quyền camera để chụp ảnh không gian khu vực và món ăn.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
