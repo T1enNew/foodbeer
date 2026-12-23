@@ -32,8 +32,7 @@ class _ManagerQrPrintViewState extends State<ManagerQrPrintView> {
   String? _busyTableId;
 
   String _qrPageUrl(String qrToken) {
-    final base = ApiClient.baseUrl.replaceFirst(':4000', ':5173');
-    return '$base/menu/$qrToken';
+    return '${ApiClient.webBaseUrl}/menu/$qrToken';
   }
 
   String _qrImageUrl(String qrToken, {int size = 320}) {
@@ -45,7 +44,7 @@ class _ManagerQrPrintViewState extends State<ManagerQrPrintView> {
     if (targetTables.isEmpty) return;
     setState(() => _sendingBulk = true);
     try {
-      final origin = ApiClient.baseUrl.replaceFirst(':4000', ':5173');
+      const origin = ApiClient.webBaseUrl;
       for (final t in targetTables) {
         await widget.api.post('/tables/${t['id']}/print-qr', {
           'originUrl': origin,

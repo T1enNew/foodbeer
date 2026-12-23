@@ -1,16 +1,18 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 class ApiClient {
-  static String get baseUrl {
-    if (kIsWeb) return 'http://localhost:4000';
-    if (Platform.isAndroid) return 'http://10.0.2.2:4000';
-    return 'http://localhost:4000';
-  }
+  static const String baseUrl = String.fromEnvironment(
+    'API_URL',
+    defaultValue: 'https://103-14-49-76.sslip.io',
+  );
+
+  static const String webBaseUrl = String.fromEnvironment(
+    'WEB_URL',
+    defaultValue: 'https://foodbeer-three.vercel.app',
+  );
 
   static String resolveImageUrl(String? url) {
     if (url == null || url.trim().isEmpty) return '';
