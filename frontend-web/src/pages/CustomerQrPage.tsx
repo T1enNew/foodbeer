@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Search,
   Send,
   ShoppingBag,
   Sparkles,
@@ -91,6 +92,8 @@ export default function CustomerQrPage() {
   const [ctx, setCtx] = useState<TableContext | null>(null);
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('Tất cả');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [quickServiceOpen, setQuickServiceOpen] = useState(false);
   const [tab, setTab] = useState<'menu' | 'bill'>('menu');
   const [cartOpen, setCartOpen] = useState(false);
   const [darkPubMode, setDarkPubMode] = useState(false);
@@ -148,13 +151,17 @@ export default function CustomerQrPage() {
     [menu],
   );
 
-  const filteredMenu = useMemo(
-    () =>
-      selectedCategory === 'Tất cả'
-        ? menu
-        : menu.filter((m) => m.category === selectedCategory),
-    [menu, selectedCategory],
-  );
+  const filteredMenu = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return menu.filter((m) => {
+      if (selectedCategory !== 'Tất cả' && m.category !== selectedCategory) return false;
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        (m.description || '').toLowerCase().includes(q)
+      );
+    });
+  }, [menu, selectedCategory, searchQuery]);
 
   const cartList = Object.values(cart);
   const cartQty = cartList.reduce((s, c) => s + c.qty, 0);
@@ -324,86 +331,168 @@ export default function CustomerQrPage() {
 
   return (
     <div className={`min-h-screen pb-28 transition-colors ${bgMain}`}>
-      {/* Sticky Header */}
+      {/* Sticky Header gọn gàng 2 tầng */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur-md ${
           darkPubMode
             ? 'border-[#332721] bg-[#1C1512]/95'
-            : 'border-[#E8DDD0] bg-[#FAF7F2]/95'
+            : 'border-[#EAE0D5] bg-[#FAF7F2]/95'
         }`}
       >
-        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-3.5 py-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              to="/"
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${
-                darkPubMode
-                  ? 'border-[#3A2D26] bg-[#261D18] text-[#FAF7F2]'
-                  : 'border-[#E8DDD0] bg-white text-[#231914]'
-              }`}
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="truncate font-display text-base font-bold sm:text-lg">
-                  {ctx.table.name}
-                </span>
-                <span
-                  className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    ctx.table.canOrder
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-[#E8DDD0] text-[#5E4E45]'
+        <div className="mx-auto max-w-3xl px-3.5 py-2.5">
+          {/* Hàng 1: Tên bàn + nút Gọi phục vụ + Dark mode */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Link
+                to="/"
+                aria-label="Về trang chủ"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
+                  darkPubMode
+                    ? 'border-[#3A2D26] bg-[#261D18] text-[#FAF7F2]'
+                    : 'border-[#E6DACD] bg-white text-[#231914]'
+                }`}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      ctx.table.canOrder ? 'bg-emerald-500' : 'bg-amber-400'
+                    }`}
+                  />
+                  <span className="truncate font-display text-[15px] font-extrabold leading-tight">
+                    {ctx.table.name}
+                  </span>
+                  {!ctx.table.canOrder && (
+                    <span className="shrink-0 rounded-full bg-[#E8DDD0] px-2 py-0.5 text-[10px] font-bold text-[#5E4E45]">
+                      Chờ mở
+                    </span>
+                  )}
+                </div>
+                <p className={`truncate text-[11px] leading-tight ${mutedText}`}>
+                  {ctx.table.zone} • {ctx.branch.name}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {ctx.table.canOrder && (
+                <button
+                  type="button"
+                  onClick={() => setQuickServiceOpen((v) => !v)}
+                  className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-bold transition ${
+                    quickServiceOpen
+                      ? 'border-[#DC531F] bg-[#DC531F] text-white'
+                      : darkPubMode
+                      ? 'border-[#3A2D26] bg-[#261D18] text-[#FAF7F2] hover:border-[#DC531F]'
+                      : 'border-[#E6DACD] bg-white text-[#231914] hover:border-[#DC531F] hover:text-[#DC531F]'
                   }`}
                 >
-                  {ctx.table.canOrder ? 'QR Mở' : 'Chỉ xem'}
-                </span>
-              </div>
-              <p className={`truncate text-[11px] ${mutedText}`}>{ctx.branch.name}</p>
+                  <Bell className="h-3.5 w-3.5" />
+                  Gọi NV
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setDarkPubMode((v) => !v)}
+                aria-label="Đổi chế độ sáng tối"
+                className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
+                  darkPubMode
+                    ? 'border-[#3A2D26] bg-[#261D18] text-amber-300'
+                    : 'border-[#E6DACD] bg-white text-[#5E4E45]'
+                }`}
+              >
+                {darkPubMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              onClick={() => setDarkPubMode((v) => !v)}
-              title="Chuyển chế độ Kem ấm / Quán tối"
-              className={`flex h-9 w-9 items-center justify-center rounded-full border ${
+          {/* Bảng chọn Gọi phục vụ nhanh thả xuống khi bấm nút Gọi NV */}
+          {ctx.table.canOrder && quickServiceOpen && (
+            <div
+              className={`mt-2.5 rounded-2xl border p-2.5 ${
                 darkPubMode
-                  ? 'border-[#3A2D26] bg-[#261D18] text-amber-300'
-                  : 'border-[#E8DDD0] bg-white text-[#5E4E45]'
+                  ? 'border-[#3A2D26] bg-[#261D18]'
+                  : 'border-[#E8DDD0] bg-white shadow-sm'
               }`}
             >
-              {darkPubMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </button>
+              <div className="mb-2 flex items-center justify-between px-1">
+                <span className={`text-[11px] font-bold ${mutedText}`}>
+                  Chạm để gửi yêu cầu tới nhân viên
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuickServiceOpen(false)}
+                  className={`text-[11px] font-semibold ${mutedText}`}
+                >
+                  Đóng
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_REQUESTS.map((label) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => {
+                      setQuickServiceOpen(false);
+                      void sendQuickRequest(label);
+                    }}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
+                      darkPubMode
+                        ? 'border-[#3A2D26] bg-[#1C1512] text-[#FAF7F2] hover:border-[#DC531F]'
+                        : 'border-[#E8DDD0] bg-[#FAF7F2] text-[#231914] hover:border-[#DC531F] hover:text-[#DC531F]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
+          {/* Hàng 2: Chuyển tab Thực đơn / Đã gọi rõ ràng */}
+          {ctx.table.canOrder && (
             <div
-              className={`flex rounded-full border p-0.5 text-xs font-semibold ${
-                darkPubMode ? 'border-[#3A2D26] bg-[#261D18]' : 'border-[#E8DDD0] bg-[#F3ECE1]'
+              className={`mt-2.5 grid grid-cols-2 gap-1 rounded-xl border p-1 text-xs font-bold ${
+                darkPubMode
+                  ? 'border-[#332721] bg-[#261D18]'
+                  : 'border-[#E8DDD0] bg-[#EFE8DF]/80'
               }`}
             >
               <button
+                type="button"
                 onClick={() => setTab('menu')}
-                className={`whitespace-nowrap rounded-full px-3 py-1.5 transition ${
-                  tab === 'menu' ? 'bg-[#DC531F] text-white shadow' : mutedText
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+                  tab === 'menu'
+                    ? 'bg-[#DC531F] text-white shadow-sm'
+                    : `${mutedText} hover:text-[#231914]`
                 }`}
               >
-                Menu
+                <UtensilsCrossed className="h-3.5 w-3.5" />
+                <span>Thực đơn</span>
               </button>
               <button
+                type="button"
                 onClick={() => setTab('bill')}
-                className={`flex items-center gap-1 whitespace-nowrap rounded-full px-3 py-1.5 transition ${
-                  tab === 'bill' ? 'bg-[#DC531F] text-white shadow' : mutedText
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-2 tabular-nums transition ${
+                  tab === 'bill'
+                    ? 'bg-[#DC531F] text-white shadow-sm'
+                    : `${mutedText} hover:text-[#231914]`
                 }`}
               >
                 <Receipt className="h-3.5 w-3.5" />
-                {ctx.activeOrder ? formatVnd(ctx.activeOrder.total) : '0đ'}
+                <span>
+                  Đã gọi • {ctx.activeOrder ? formatVnd(ctx.activeOrder.total) : '0đ'}
+                </span>
               </button>
             </div>
-          </div>
+          )}
         </div>
       </header>
 
-      <div className="mx-auto max-w-3xl px-4 pt-5">
+      <div className="mx-auto max-w-3xl px-3.5 pt-3.5">
         {toast && (
           <div
             className={`mb-4 flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-medium ${
@@ -516,50 +605,47 @@ export default function CustomerQrPage() {
           );
         })}
 
-        {/* Gọi phục vụ nhanh 1 chạm */}
-        {ctx.table.canOrder && (
-          <div className="mb-5">
-            <div className={`mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${mutedText}`}>
-              <Bell className="h-3.5 w-3.5 text-[#DC531F]" /> Gọi phục vụ nhanh 1 chạm
-            </div>
-            <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
-              {QUICK_REQUESTS.map((label) => (
-                <button
-                  key={label}
-                  onClick={() => sendQuickRequest(label)}
-                  className={`shrink-0 rounded-full border px-4 py-2 text-xs font-semibold transition active:scale-95 hover:border-[#DC531F] hover:text-[#DC531F] ${cardCls}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {!ctx.table.canOrder ? null : tab === 'menu' ? (
           <>
-            {/* Tiêu đề Editorial Menu */}
-            <div className="mb-4 flex items-end justify-between">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#DC531F]">
-                  THỰC ĐƠN TẠI BÀN
-                </p>
-                <h1 className="font-display text-2xl font-semibold sm:text-3xl">
-                  Chọn món{' '}
-                  <span className="font-hand text-3xl font-bold text-[#DC531F]">yêu thích</span>
-                </h1>
-              </div>
+            {/* Ô tìm nhanh món */}
+            <div className="relative mb-3">
+              <Search
+                className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 ${mutedText}`}
+              />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm nhanh món ăn, bia, đồ uống..."
+                className={`h-10 w-full rounded-xl border pl-10 pr-9 text-xs font-medium outline-none transition focus:border-[#DC531F] ${
+                  darkPubMode
+                    ? 'border-[#332721] bg-[#261D18] text-white placeholder:text-[#8A796E]'
+                    : 'border-[#E8DDD0] bg-white text-[#231914] placeholder:text-[#9A8B80]'
+                }`}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Xóa tìm kiếm"
+                  className={`absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 ${mutedText}`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
-            {/* Category Pills */}
-            <div className="no-scrollbar mb-5 flex gap-2 overflow-x-auto pb-1">
+            {/* Category Pills gọn gàng */}
+            <div className="no-scrollbar mb-3.5 flex gap-1.5 overflow-x-auto pb-1">
               {categories.map((cat) => (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
+                  className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     selectedCategory === cat
-                      ? 'bg-[#231914] text-white shadow'
+                      ? darkPubMode
+                        ? 'bg-[#DC531F] text-white shadow-sm'
+                        : 'bg-[#231914] text-white shadow-sm'
                       : `border ${cardCls} ${mutedText} hover:border-[#DC531F]`
                   }`}
                 >
@@ -568,85 +654,120 @@ export default function CustomerQrPage() {
               ))}
             </div>
 
-            {/* Menu Cards (Homm14 warm product cards) */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              {filteredMenu.map((item) => {
-                const qtyInCart = cart[item.id]?.qty || 0;
-                return (
-                  <div
-                    key={item.id}
-                    className={`flex gap-3.5 rounded-2xl border p-3 transition ${cardCls} ${
-                      !item.isAvailable ? 'opacity-50' : ''
-                    }`}
-                  >
-                    <img
-                      src={item.imageUrl || 'https://placehold.co/160x160/F3ECE1/231914?text=Food'}
-                      alt={item.name}
-                      className="h-24 w-24 shrink-0 rounded-xl object-cover"
-                    />
-                    <div className="flex flex-1 flex-col justify-between">
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#DC531F]">
-                            {item.station === 'BAR' ? 'QUẦY BAR' : 'BẾP NÓNG'}
-                          </span>
-                          {item.requireConfirm && (
-                            <span className="rounded-full bg-[#FCECE4] px-2 py-0.5 text-[9px] font-bold text-[#DC531F]">
-                              Chef Pick
-                            </span>
+            {/* Danh sách món ăn gọn, dễ quét mắt */}
+            {filteredMenu.length === 0 ? (
+              <div className={`rounded-2xl border py-10 text-center text-xs ${cardCls} ${mutedText}`}>
+                Không tìm thấy món phù hợp với &ldquo;{searchQuery}&rdquo;.
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSelectedCategory('Tất cả');
+                  }}
+                  className="ml-1.5 font-bold text-[#DC531F] underline"
+                >
+                  Xem tất cả
+                </button>
+              </div>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {filteredMenu.map((item) => {
+                  const qtyInCart = cart[item.id]?.qty || 0;
+                  return (
+                    <div
+                      key={item.id}
+                      className={`flex items-stretch gap-3 rounded-2xl border p-2.5 transition ${cardCls} ${
+                        qtyInCart > 0 ? 'border-[#DC531F]/45' : ''
+                      } ${!item.isAvailable ? 'opacity-50' : ''}`}
+                    >
+                      <img
+                        src={item.imageUrl || 'https://placehold.co/160x160/F3ECE1/231914?text=Food'}
+                        alt={item.name}
+                        className={`h-20 w-20 shrink-0 rounded-xl border object-cover ${
+                          darkPubMode ? 'border-[#3A2D26]' : 'border-[#EFE6DA]'
+                        }`}
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
+                        <div>
+                          <div className="flex items-start justify-between gap-1.5">
+                            <h3 className="line-clamp-2 font-display text-[14px] font-bold leading-snug">
+                              {item.name}
+                            </h3>
+                            {item.requireConfirm && (
+                              <span className="mt-0.5 shrink-0 rounded-full bg-[#FCECE4] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#DC531F]">
+                                Chef Pick
+                              </span>
+                            )}
+                          </div>
+                          {item.description && (
+                            <p className={`mt-0.5 line-clamp-1 text-[11.5px] ${mutedText}`}>
+                              {item.description}
+                            </p>
                           )}
                         </div>
-                        <h3 className="mt-0.5 font-display text-base font-semibold leading-snug">
-                          {item.name}
-                        </h3>
-                        <p className={`mt-0.5 line-clamp-2 text-[11px] ${mutedText}`}>
-                          {item.description}
-                        </p>
-                      </div>
 
-                      <div className="mt-2.5 flex items-center justify-between">
-                        <div>
-                          <span className="text-sm font-extrabold text-[#DC531F]">
-                            {formatVnd(item.price)}
-                          </span>
-                          <span className={`ml-1 text-[11px] ${mutedText}`}>/ {item.unit}</span>
-                        </div>
-
-                        {!item.isAvailable ? (
-                          <span className="rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
-                            Hết món
-                          </span>
-                        ) : qtyInCart === 0 ? (
-                          <button
-                            onClick={() => updateCart(item, 1)}
-                            disabled={!ctx.table.canOrder}
-                            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FCECE4] text-[#DC531F] transition hover:bg-[#DC531F] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <Plus className="h-4 w-4" />
-                          </button>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              onClick={() => updateCart(item, -1)}
-                              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DFD4C5] bg-[#FAF7F2] text-[#231914]"
-                            >
-                              <Minus className="h-3.5 w-3.5" />
-                            </button>
-                            <span className="w-5 text-center text-sm font-bold">{qtyInCart}</span>
-                            <button
-                              onClick={() => updateCart(item, 1)}
-                              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#DC531F] text-white"
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </button>
+                        <div className="mt-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0 truncate">
+                            <span className="font-display text-[14px] font-extrabold tabular-nums text-[#DC531F]">
+                              {formatVnd(item.price)}
+                            </span>
+                            <span className={`ml-1 text-[11px] ${mutedText}`}>/{item.unit}</span>
                           </div>
-                        )}
+
+                          {!item.isAvailable ? (
+                            <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+                              Hết món
+                            </span>
+                          ) : qtyInCart === 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => updateCart(item, 1)}
+                              disabled={!ctx.table.canOrder}
+                              aria-label={`Thêm ${item.name}`}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#DC531F] text-white shadow-sm shadow-[#DC531F]/25 transition active:scale-95 hover:bg-[#B94114] disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              <Plus className="h-4 w-4" />
+                            </button>
+                          ) : (
+                            <div
+                              className={`inline-flex shrink-0 items-center gap-1 rounded-full border p-0.5 ${
+                                darkPubMode
+                                  ? 'border-[#3A2D26] bg-[#1C1512]'
+                                  : 'border-[#E8DDD0] bg-[#FAF7F2]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => updateCart(item, -1)}
+                                aria-label={`Bớt ${item.name}`}
+                                className={`flex h-7 w-7 items-center justify-center rounded-full transition active:scale-95 ${
+                                  darkPubMode
+                                    ? 'bg-[#261D18] text-white hover:bg-[#332721]'
+                                    : 'bg-white text-[#231914] shadow-sm hover:bg-[#F3ECE1]'
+                                }`}
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <span className="min-w-[20px] text-center text-xs font-extrabold tabular-nums">
+                                {qtyInCart}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateCart(item, 1)}
+                                aria-label={`Thêm ${item.name}`}
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#DC531F] text-white transition active:scale-95 hover:bg-[#B94114]"
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </>
         ) : (
           /* Tab Bill Tạm tính & VietQR */
