@@ -4,8 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Search,
   Star,
   X,
@@ -91,37 +89,10 @@ export default function FullMenuPage() {
     return list;
   }, [menu, search, selectedCategory, sortBy]);
 
-  const previewIndex = useMemo(
-    () => (previewId ? filteredMenu.findIndex((m) => m.id === previewId) : -1),
+  const previewItem = useMemo(
+    () => (previewId ? filteredMenu.find((m) => m.id === previewId) ?? null : null),
     [filteredMenu, previewId],
   );
-  const previewItem = previewIndex >= 0 ? filteredMenu[previewIndex] : null;
-
-  const goPrev = useCallback(() => {
-    if (filteredMenu.length <= 1 || previewIndex < 0) return;
-    const prevIdx = (previewIndex - 1 + filteredMenu.length) % filteredMenu.length;
-    setPreviewId(filteredMenu[prevIdx].id);
-  }, [filteredMenu, previewIndex]);
-
-  const goNext = useCallback(() => {
-    if (filteredMenu.length <= 1 || previewIndex < 0) return;
-    const nextIdx = (previewIndex + 1) % filteredMenu.length;
-    setPreviewId(filteredMenu[nextIdx].id);
-  }, [filteredMenu, previewIndex]);
-
-  // Hỗ trợ phím mũi tên & Esc khi đang phóng to ảnh món
-  useEffect(() => {
-    if (!previewItem) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setPreviewId(null);
-      } else if (e.key === 'ArrowLeft') goPrev();
-      else if (e.key === 'ArrowRight') goNext();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewItem, goPrev, goNext]);
 
   return (
     <div className="min-h-screen bg-[#FAF7F2] text-[#231914]">
@@ -392,42 +363,12 @@ export default function FullMenuPage() {
         </section>
       </main>
 
-      {/* Lightbox Phóng to hình ảnh món ăn + Chuyển qua lại (← / →) */}
+      {/* Lightbox Phóng to hình ảnh món ăn (chỉ hiển thị riêng món đang chọn) */}
       {previewItem && (
         <div
           onClick={() => setPreviewId(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
         >
-          {/* Nút lùi ảnh */}
-          {filteredMenu.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                goPrev();
-              }}
-              aria-label="Món trước"
-              className="fixed left-3 top-1/2 z-50 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition hover:bg-white/30 sm:left-6"
-            >
-              <ChevronLeft className="h-6 w-6" />
-            </button>
-          )}
-
-          {/* Nút tiến ảnh */}
-          {filteredMenu.length > 1 && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                goNext();
-              }}
-              aria-label="Món tiếp theo"
-              className="fixed right-3 top-1/2 z-50 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur-md transition hover:bg-white/30 sm:right-6"
-            >
-              <ChevronRight className="h-6 w-6" />
-            </button>
-          )}
-
           <div
             onClick={(e) => e.stopPropagation()}
             className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-[#1C1512] text-white shadow-2xl"
@@ -459,10 +400,6 @@ export default function FullMenuPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#F58F66]">
                   <span>{previewItem.category}</span>
-                  <span className="text-white/30">•</span>
-                  <span className="text-white/60">
-                    {previewIndex + 1} / {filteredMenu.length}
-                  </span>
                 </div>
                 <h3 className="mt-1 font-display text-lg font-extrabold text-white sm:text-xl">
                   {previewItem.name}

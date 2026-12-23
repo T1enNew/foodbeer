@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { formatVnd } from '@/lib/api';
 
@@ -10,43 +10,47 @@ export interface PreviewMenuItem {
   unit?: string | null;
   description?: string | null;
   imageUrl?: string | null;
+  /** Danh sách nhiều ảnh riêng của món (nếu có); chỉ hiện nút ← / → khi chính món đó có > 1 ảnh */
+  images?: string[] | null;
   isAvailable?: boolean;
 }
 
 interface MenuImageLightboxProps {
-  items: PreviewMenuItem[];
-  index: number;
-  onChangeIndex: (next: number) => void;
+  item: PreviewMenuItem;
   onClose: () => void;
 }
 
-export default function MenuImageLightbox({
-  items,
-  index,
-  onChangeIndex,
-  onClose,
-}: MenuImageLightboxProps) {
-  const item = items[index];
+export default function MenuImageLightbox({ item, onClose }: MenuImageLightboxProps) {
+  const gallery = useMemo(() => {
+    const list = (item.images || []).filter(Boolean);
+    if (list.length > 0) return list;
+    return [item.imageUrl || 'https://placehold.co/800x600/F3ECE1/231914?text=FoodBeer'];
+  }, [item.images, item.imageUrl]);
+
+  const [imgIdx, setImgIdx] = useState(0);
+  const hasMultipleImages = gallery.length > 1;
 
   useEffect(() => {
-    if (!item || items.length <= 1) return;
+    setImgIdx(0);
+  }, [item.id]);
+
+  // Chỉ bật phím ← / → khi bản thân món đó có nhiều ảnh
+  useEffect(() => {
+    if (!hasMultipleImages) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        onChangeIndex((index + 1) % items.length);
+        setImgIdx((prev) => (prev + 1) % gallery.length);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        onChangeIndex((index - 1 + items.length) % items.length);
+        setImgIdx((prev) => (prev - 1 + gallery.length) % gallery.length);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [item, index, items.length, onChangeIndex]);
+  }, [hasMultipleImages, gallery.length]);
 
-  if (!item) return null;
-
-  const imgSrc =
-    item.imageUrl || 'https://placehold.co/800x600/F3ECE1/231914?text=FoodBeer';
+  const activeSrc = gallery[imgIdx] || gallery[0];
 
   return (
     <div
@@ -66,16 +70,16 @@ export default function MenuImageLightbox({
         <X className="h-5 w-5" />
       </button>
 
-      {/* Nút chuyển ảnh trước / sau */}
-      {items.length > 1 && (
+      {/* Nút chuyển ảnh chỉ hiện khi chính món đó có nhiều ảnh */}
+      {hasMultipleImages && (
         <>
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onChangeIndex((index - 1 + items.length) % items.length);
+              setImgIdx((prev) => (prev - 1 + gallery.length) % gallery.length);
             }}
-            aria-label="Món trước"
+            aria-label="Ảnh trước"
             className="absolute left-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition hover:bg-white/25 sm:left-6"
           >
             <ChevronLeft className="h-6 w-6" />
@@ -84,9 +88,9 @@ export default function MenuImageLightbox({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onChangeIndex((index + 1) % items.length);
+              setImgIdx((prev) => (prev + 1) % gallery.length);
             }}
-            aria-label="Món tiếp theo"
+            aria-label="Ảnh tiếp theo"
             className="absolute right-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/15 text-white backdrop-blur transition hover:bg-white/25 sm:right-6"
           >
             <ChevronRight className="h-6 w-6" />
@@ -101,13 +105,13 @@ export default function MenuImageLightbox({
       >
         <div className="relative flex items-center justify-center bg-black/50">
           <img
-            src={imgSrc}
+            src={activeSrc}
             alt={item.name}
             className="max-h-[65vh] w-full object-contain"
           />
-          {items.length > 1 && (
+          {hasMultipleImages && (
             <span className="absolute right-3 top-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold tabular-nums text-white/90 backdrop-blur">
-              {index + 1} / {items.length}
+              {imgIdx + 1} / {gallery.length}
             </span>
           )}
         </div>

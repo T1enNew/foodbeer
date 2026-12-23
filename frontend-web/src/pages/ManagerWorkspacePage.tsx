@@ -165,10 +165,7 @@ export default function ManagerWorkspacePage() {
   const [menuStatusFilter, setMenuStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'OUT'>('ALL');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
-  const [previewMenuState, setPreviewMenuState] = useState<{
-    items: PreviewMenuItem[];
-    index: number;
-  } | null>(null);
+  const [previewMenuItem, setPreviewMenuItem] = useState<PreviewMenuItem | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -1810,13 +1807,7 @@ export default function ManagerWorkspacePage() {
                             <div className="flex min-w-0 items-center gap-3">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  const idx = filteredMenuItems.findIndex((x) => x.id === m.id);
-                                  setPreviewMenuState({
-                                    items: filteredMenuItems,
-                                    index: idx >= 0 ? idx : 0,
-                                  });
-                                }}
+                                onClick={() => setPreviewMenuItem(m)}
                                 title="Bấm để xem ảnh lớn"
                                 className="group relative h-12 w-12 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1] transition hover:border-[#DC531F]"
                               >
@@ -2321,14 +2312,10 @@ export default function ManagerWorkspacePage() {
       )}
 
       {/* Lightbox xem ảnh món lớn trong danh sách thực đơn */}
-      {previewMenuState && (
+      {previewMenuItem && (
         <MenuImageLightbox
-          items={previewMenuState.items}
-          index={previewMenuState.index}
-          onChangeIndex={(next) =>
-            setPreviewMenuState((prev) => (prev ? { ...prev, index: next } : null))
-          }
-          onClose={() => setPreviewMenuState(null)}
+          item={previewMenuItem}
+          onClose={() => setPreviewMenuItem(null)}
         />
       )}
 

@@ -33,7 +33,7 @@ import {
   StoredSession,
 } from '@/lib/api';
 import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
-import MenuImageLightbox from '@/components/MenuImageLightbox';
+import MenuImageLightbox, { PreviewMenuItem } from '@/components/MenuImageLightbox';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
 import MoneyInput from '@/components/MoneyInput';
 import SoftIconSidebar, { SidebarNavGroup } from '@/components/SoftIconSidebar';
@@ -99,7 +99,7 @@ export default function AdminDashboardPage() {
   const [priceVal, setPriceVal] = useState<number>(0);
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
-  const [previewMenuIdx, setPreviewMenuIdx] = useState<number | null>(null);
+  const [previewMenuItem, setPreviewMenuItem] = useState<PreviewMenuItem | null>(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [zones, setZones] = useState<ZoneSpaceItem[]>([]);
   const [editingTable, setEditingTable] = useState<EditableTable | null>(null);
@@ -702,7 +702,7 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F4EDE2]">
-                    {menuItems.map((m, mIdx) => {
+                    {menuItems.map((m) => {
                       const profit = (m.price || 0) - (m.costCogs || 0);
                       const margin = m.price > 0 ? Math.round((profit / m.price) * 100) : 0;
                       const editing = cogsEditId === m.id;
@@ -712,7 +712,7 @@ export default function AdminDashboardPage() {
                             <div className="flex items-center gap-2.5">
                               <button
                                 type="button"
-                                onClick={() => setPreviewMenuIdx(mIdx)}
+                                onClick={() => setPreviewMenuItem(m)}
                                 title="Bấm để xem ảnh lớn"
                                 className="group relative h-10 w-10 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1] transition hover:border-[#DC531F]"
                               >
@@ -1167,12 +1167,10 @@ export default function AdminDashboardPage() {
       )}
 
       {/* Lightbox xem ảnh món lớn trong bảng thực đơn Admin */}
-      {previewMenuIdx !== null && (
+      {previewMenuItem && (
         <MenuImageLightbox
-          items={menuItems}
-          index={previewMenuIdx}
-          onChangeIndex={setPreviewMenuIdx}
-          onClose={() => setPreviewMenuIdx(null)}
+          item={previewMenuItem}
+          onClose={() => setPreviewMenuItem(null)}
         />
       )}
 
