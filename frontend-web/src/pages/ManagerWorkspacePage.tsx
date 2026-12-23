@@ -34,6 +34,7 @@ import {
   UtensilsCrossed,
   Wine,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   apiFetch,
@@ -46,6 +47,7 @@ import {
 } from '@/lib/api';
 import VisualFloorPlan, { FloorTable } from '@/components/VisualFloorPlan';
 import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
+import MenuImageLightbox, { PreviewMenuItem } from '@/components/MenuImageLightbox';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
 import StaffOrderModal from '@/components/StaffOrderModal';
 import MoneyInput from '@/components/MoneyInput';
@@ -163,6 +165,10 @@ export default function ManagerWorkspacePage() {
   const [menuStatusFilter, setMenuStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'OUT'>('ALL');
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
+  const [previewMenuState, setPreviewMenuState] = useState<{
+    items: PreviewMenuItem[];
+    index: number;
+  } | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -1800,20 +1806,34 @@ export default function ManagerWorkspacePage() {
                                 : 'bg-rose-50/35 hover:bg-rose-50/60'
                             }`}
                           >
-                            {/* Cột 1: Ảnh + Tên món + Mô tả ngắn */}
+                            {/* Cột 1: Ảnh (bấm phóng to) + Tên món + Mô tả ngắn */}
                             <div className="flex min-w-0 items-center gap-3">
-                              <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const idx = filteredMenuItems.findIndex((x) => x.id === m.id);
+                                  setPreviewMenuState({
+                                    items: filteredMenuItems,
+                                    index: idx >= 0 ? idx : 0,
+                                  });
+                                }}
+                                title="Bấm để xem ảnh lớn"
+                                className="group relative h-12 w-12 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1] transition hover:border-[#DC531F]"
+                              >
                                 <img
                                   src={
                                     m.imageUrl ||
                                     'https://placehold.co/100x100/F3ECE1/231914?text=Food'
                                   }
                                   alt={m.name}
-                                  className={`h-full w-full object-cover ${
+                                  className={`h-full w-full object-cover transition duration-200 group-hover:scale-110 ${
                                     !m.isAvailable ? 'grayscale opacity-60' : ''
                                   }`}
                                 />
-                              </div>
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition group-hover:opacity-100">
+                                  <ZoomIn className="h-4 w-4 text-white" />
+                                </span>
+                              </button>
                               <div className="min-w-0">
                                 <div className="truncate text-sm font-extrabold text-[#231914]">
                                   {m.name}
@@ -2297,6 +2317,18 @@ export default function ManagerWorkspacePage() {
             flash(msg);
             loadAll();
           }}
+        />
+      )}
+
+      {/* Lightbox xem ảnh món lớn trong danh sách thực đơn */}
+      {previewMenuState && (
+        <MenuImageLightbox
+          items={previewMenuState.items}
+          index={previewMenuState.index}
+          onChangeIndex={(next) =>
+            setPreviewMenuState((prev) => (prev ? { ...prev, index: next } : null))
+          }
+          onClose={() => setPreviewMenuState(null)}
         />
       )}
 

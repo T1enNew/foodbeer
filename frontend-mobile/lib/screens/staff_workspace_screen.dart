@@ -4,6 +4,7 @@ import '../core/api_client.dart';
 import '../core/local_notification_service.dart';
 import '../core/realtime_socket_service.dart';
 import '../widgets/manager_reservations_view.dart';
+import '../widgets/menu_image_lightbox.dart';
 import '../widgets/role_hub_widgets.dart';
 import '../widgets/web_chrome.dart';
 import 'notifications_screen.dart';
@@ -955,11 +956,63 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                       builder: (_) {
                         final m = filtered[i] as Map<String, dynamic>;
                         final avail = m['isAvailable'] != false;
+                        final imgUrl =
+                            ApiClient.resolveImageUrl(m['imageUrl']?.toString());
                         return Padding(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 11),
                           child: Row(
                             children: [
+                              GestureDetector(
+                                onTap: () => showMenuImagePreview(context, m),
+                                child: Stack(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        width: 52,
+                                        height: 52,
+                                        color: FoodBeerColors.cream,
+                                        child: imgUrl.isNotEmpty
+                                            ? Image.network(
+                                                imgUrl,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const Icon(
+                                                  Icons.restaurant_menu,
+                                                  size: 20,
+                                                  color: FoodBeerColors.subtle,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.restaurant_menu,
+                                                size: 20,
+                                                color: FoodBeerColors.subtle,
+                                              ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      right: 3,
+                                      bottom: 3,
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.52),
+                                          borderRadius:
+                                              BorderRadius.circular(5),
+                                        ),
+                                        child: const Icon(
+                                          Icons.zoom_in_rounded,
+                                          size: 11,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,

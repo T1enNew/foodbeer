@@ -21,6 +21,7 @@ import {
   UserPlus,
   Users,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   apiFetch,
@@ -32,6 +33,7 @@ import {
   StoredSession,
 } from '@/lib/api';
 import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
+import MenuImageLightbox from '@/components/MenuImageLightbox';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
 import MoneyInput from '@/components/MoneyInput';
 import SoftIconSidebar, { SidebarNavGroup } from '@/components/SoftIconSidebar';
@@ -97,6 +99,7 @@ export default function AdminDashboardPage() {
   const [priceVal, setPriceVal] = useState<number>(0);
   const [menuModalOpen, setMenuModalOpen] = useState(false);
   const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
+  const [previewMenuIdx, setPreviewMenuIdx] = useState<number | null>(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [zones, setZones] = useState<ZoneSpaceItem[]>([]);
   const [editingTable, setEditingTable] = useState<EditableTable | null>(null);
@@ -699,13 +702,35 @@ export default function AdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F4EDE2]">
-                    {menuItems.map((m) => {
+                    {menuItems.map((m, mIdx) => {
                       const profit = (m.price || 0) - (m.costCogs || 0);
                       const margin = m.price > 0 ? Math.round((profit / m.price) * 100) : 0;
                       const editing = cogsEditId === m.id;
                       return (
                         <tr key={m.id}>
-                          <td className="py-3 font-bold text-[#231914]">{m.name}</td>
+                          <td className="py-3 font-bold text-[#231914]">
+                            <div className="flex items-center gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewMenuIdx(mIdx)}
+                                title="Bấm để xem ảnh lớn"
+                                className="group relative h-10 w-10 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1] transition hover:border-[#DC531F]"
+                              >
+                                <img
+                                  src={
+                                    m.imageUrl ||
+                                    'https://placehold.co/100x100/F3ECE1/231914?text=Food'
+                                  }
+                                  alt={m.name}
+                                  className="h-full w-full object-cover transition duration-200 group-hover:scale-110"
+                                />
+                                <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition group-hover:opacity-100">
+                                  <ZoomIn className="h-3.5 w-3.5 text-white" />
+                                </span>
+                              </button>
+                              <span>{m.name}</span>
+                            </div>
+                          </td>
                           <td className="py-3 text-[#746358]">{m.category}</td>
                           <td className="py-3 text-right font-bold tabular-nums">
                             {editing ? (
@@ -1138,6 +1163,16 @@ export default function AdminDashboardPage() {
             flash(msg);
             loadAll();
           }}
+        />
+      )}
+
+      {/* Lightbox xem ảnh món lớn trong bảng thực đơn Admin */}
+      {previewMenuIdx !== null && (
+        <MenuImageLightbox
+          items={menuItems}
+          index={previewMenuIdx}
+          onChangeIndex={setPreviewMenuIdx}
+          onClose={() => setPreviewMenuIdx(null)}
         />
       )}
 

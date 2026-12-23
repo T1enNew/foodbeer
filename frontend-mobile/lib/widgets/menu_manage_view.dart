@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/api_client.dart';
+import 'menu_image_lightbox.dart';
 
 /// Giao diện Quản lý Thực đơn cho Manager & Admin, đồng bộ với Web.
 class MenuManageView extends StatefulWidget {
@@ -232,23 +233,47 @@ class _MenuManageViewState extends State<MenuManageView> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Ảnh món
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            width: 68,
-                            height: 68,
-                            color: FoodBeerColors.cream,
-                            child: imgUrl.isNotEmpty
-                                ? Image.network(
-                                    imgUrl,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Icon(
-                                      Icons.restaurant_menu,
-                                      color: FoodBeerColors.subtle,
-                                    ),
-                                  )
-                                : const Icon(Icons.restaurant_menu, color: FoodBeerColors.subtle),
+                        // Ảnh món (bấm phóng to xem chi tiết)
+                        GestureDetector(
+                          onTap: () => showMenuImagePreview(context, item),
+                          child: Stack(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  width: 68,
+                                  height: 68,
+                                  color: FoodBeerColors.cream,
+                                  child: imgUrl.isNotEmpty
+                                      ? Image.network(
+                                          imgUrl,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => const Icon(
+                                            Icons.restaurant_menu,
+                                            color: FoodBeerColors.subtle,
+                                          ),
+                                        )
+                                      : const Icon(Icons.restaurant_menu,
+                                          color: FoodBeerColors.subtle),
+                                ),
+                              ),
+                              Positioned(
+                                right: 4,
+                                bottom: 4,
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.52),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Icon(
+                                    Icons.zoom_in_rounded,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 12),
