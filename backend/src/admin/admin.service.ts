@@ -530,12 +530,86 @@ export class AdminService {
     return created;
   }
 
+  async updateUser(
+    userId: string,
+    data: { username?: string; password?: string; fullName?: string; role?: Role },
+    actor: { sub: string; role: Role; branchId: string },
+  ) {
+    const target = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!target) throw new NotFoundException('Không tìm thấy tài khoản');
+
+    if (target.role === Role.ADMIN && actor.role !== Role.ADMIN) {
+      throw new ForbiddenException('Không có quyền chỉnh sửa tài khoản Chủ quán (ADMIN)');
+    }
+    if (
+      actor.role === Role.MANAGER &&
+      (target.role === Role.MANAGER ||
+        target.role === Role.ADMIN ||
+        data.role === Role.MANAGER ||
+        data.role === Role.ADMIN)
+    ) {
+      throw new ForbiddenException(
+        'Quản lý chỉ được chỉnh sửa tài khoản Nhân viên (STAFF) hoặc Bếp/Bar (KDS)',
+      );
+    }
+    if (userId === actor.sub && data.role && data.role !== target.role) {
+      throw new BadRequestException('Không thể tự đổi vai trò của chính mình');
+    }
+
+    const nextUsername = data.username?.trim();
+    if (nextUsername && nextUsername !== target.username) {
+      const dup = await this.prisma.user.findUnique({ where: { username: nextUsername } });
+      if (dup) throw new BadRequestException('Tên đăng nhập đã tồn tại');
+    }
+
+    const updatePayload: any = {};
+    if (nextUsername) updatePayload.username = nextUsername;
+    if (data.fullName?.trim()) updatePayload.fullName = data.fullName.trim();
+    if (data.role) updatePayload.role = data.role;
+    if (data.password && data.password.trim()) {
+      if (data.password.trim().length < 4) {
+        throw new BadRequestException('Mật khẩu mới cần ít nhất 4 ký tự');
+      }
+      updatePayload.passwordHash = await bcrypt.hash(data.password.trim(), 10);
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: updatePayload,
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        role: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+
+    await this.audit.log({
+      branchId: actor.branchId,
+      actorId: actor.sub,
+      actorRole: actor.role,
+      action: 'UPDATE_USER',
+      entityType: 'User',
+      entityId: userId,
+      beforeJson: { username: target.username, fullName: target.fullName, role: target.role },
+      afterJson: { username: updated.username, fullName: updated.fullName, role: updated.role },
+    });
+
+    this.events.emitAll('users:updated', { userId, action: 'updated' });
+    return updated;
+  }
+
   async toggleUserActive(userId: string, actor: { sub: string; role: Role; branchId: string }) {
     if (userId === actor.sub) {
       throw new BadRequestException('Không thể tự khóa tài khoản của chính mình');
     }
     const target = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!target) throw new NotFoundException('Không tìm thấy tài khoản');
+    if (actor.role === Role.MANAGER && (target.role === Role.ADMIN || target.role === Role.MANAGER)) {
+      throw new ForbiddenException('Quản lý chỉ được khóa/mở khóa tài khoản STAFF hoặc KDS');
+    }
 
     const updated = await this.prisma.user.update({
       where: { id: userId },
@@ -556,6 +630,54 @@ export class AdminService {
 
     this.events.emitAll('users:updated', { userId, isActive: updated.isActive });
     return updated;
+  }
+
+  async deleteUser(userId: string, actor: { sub: string; role: Role; branchId: string }) {
+    if (userId === actor.sub) {
+      throw new BadRequestException('Không thể tự xóa tài khoản của chính mình');
+    }
+    const target = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!target) throw new NotFoundException('Không tìm thấy tài khoản');
+    if (target.role === Role.ADMIN) {
+      throw new ForbiddenException('Không thể xóa tài khoản Chủ quán (ADMIN)');
+    }
+    if (actor.role === Role.MANAGER && target.role === Role.MANAGER) {
+      throw new ForbiddenException('Quản lý chỉ được xóa tài khoản STAFF hoặc KDS');
+    }
+
+    const [shiftCount, adjCount] = await Promise.all([
+      this.prisma.shift.count({ where: { staffId: userId } }),
+      this.prisma.itemAdjustment.count({ where: { requestedById: userId } }),
+    ]);
+    if (shiftCount > 0 || adjCount > 0) {
+      throw new BadRequestException(
+        'Tài khoản này đã phát sinh lịch sử ca làm hoặc chứng từ — hãy dùng nút Khóa tài khoản thay vì xóa.',
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.tableSession.updateMany({ where: { openedById: userId }, data: { openedById: null } });
+      await tx.orderBatch.updateMany({ where: { confirmedById: userId }, data: { confirmedById: null } });
+      await tx.itemAdjustment.updateMany({ where: { approvedById: userId }, data: { approvedById: null } });
+      await tx.auditLog.updateMany({ where: { actorId: userId }, data: { actorId: null } });
+      await tx.reservation.updateMany({ where: { assignedStaffId: userId }, data: { assignedStaffId: null } });
+      await tx.userNotification.deleteMany({ where: { userId } });
+      await tx.staffSchedule.deleteMany({ where: { userId } });
+      await tx.user.delete({ where: { id: userId } });
+    });
+
+    await this.audit.log({
+      branchId: actor.branchId,
+      actorId: actor.sub,
+      actorRole: actor.role,
+      action: 'DELETE_USER',
+      entityType: 'User',
+      entityId: userId,
+      beforeJson: { username: target.username, fullName: target.fullName, role: target.role },
+    });
+
+    this.events.emitAll('users:updated', { userId, action: 'deleted' });
+    return { deleted: true, id: userId };
   }
 
   // ===== XẾP LỊCH & SET THỜI GIAN LÀM VIỆC CHO NHÂN VIÊN (MGR-10, MGR-11) =====

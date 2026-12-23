@@ -51,6 +51,24 @@ class CreateUserDto {
   role: Role;
 }
 
+class UpdateUserDto {
+  @IsOptional()
+  @IsString()
+  username?: string;
+
+  @IsOptional()
+  @IsString()
+  password?: string;
+
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsEnum(Role)
+  role?: Role;
+}
+
 class CreateScheduleDto {
   @IsString()
   userId: string;
@@ -217,10 +235,22 @@ export class AdminController {
     return this.adminService.createUser(dto, req.user);
   }
 
+  @Patch('users/:id')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  updateUser(@Param('id') id: string, @Body() dto: UpdateUserDto, @Req() req: any) {
+    return this.adminService.updateUser(id, dto, req.user);
+  }
+
   @Patch('users/:id/toggle')
-  @Roles(Role.ADMIN)
+  @Roles(Role.ADMIN, Role.MANAGER)
   toggleUser(@Param('id') id: string, @Req() req: any) {
     return this.adminService.toggleUserActive(id, req.user);
+  }
+
+  @Delete('users/:id')
+  @Roles(Role.ADMIN, Role.MANAGER)
+  deleteUser(@Param('id') id: string, @Req() req: any) {
+    return this.adminService.deleteUser(id, req.user);
   }
 
   @Get('schedules')
