@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Loader2, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { apiFetch, formatVnd, uploadImageFile } from '@/lib/api';
 import MoneyInput from './MoneyInput';
 
@@ -65,7 +65,24 @@ export default function MenuItemFormModal({
   const [uploadingImg, setUploadingImg] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState('');
+  const [catOpen, setCatOpen] = useState(false);
+  const [catTyping, setCatTyping] = useState(false);
+  const [catActiveIdx, setCatActiveIdx] = useState(-1);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const catBoxRef = useRef<HTMLDivElement | null>(null);
+  const catInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (catBoxRef.current && !catBoxRef.current.contains(e.target as Node)) {
+        setCatOpen(false);
+        setCatTyping(false);
+        setCatActiveIdx(-1);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, []);
 
   const handleFileUpload = async (file: File | undefined | null) => {
     if (!file) return;
@@ -91,7 +108,28 @@ export default function MenuItemFormModal({
     }
   };
 
-  const categorySuggestions = Array.from(new Set([...DEFAULT_CATEGORIES, ...existingCategories]));
+  const categorySuggestions = useMemo(
+    () => Array.from(new Set([...DEFAULT_CATEGORIES, ...existingCategories.filter(Boolean)])),
+    [existingCategories],
+  );
+
+  const filteredCategories = useMemo(() => {
+    const q = category.trim().toLowerCase();
+    // Khi vừa bấm mở dropdown (chưa gõ lọc), hiển thị toàn bộ danh mục để đổi nhanh
+    if (!catTyping || !q) return categorySuggestions;
+    return categorySuggestions.filter((c) => c.toLowerCase().includes(q));
+  }, [category, catTyping, categorySuggestions]);
+
+  const exactCategoryMatch = categorySuggestions.some(
+    (c) => c.toLowerCase() === category.trim().toLowerCase(),
+  );
+
+  const selectCategory = (val: string) => {
+    setCategory(val);
+    setCatOpen(false);
+    setCatTyping(false);
+    setCatActiveIdx(-1);
+  };
 
   const priceNum = Math.max(0, price || 0);
   const cogsNum = Math.max(0, costCogs || 0);
@@ -295,21 +333,144 @@ export default function MenuItemFormModal({
 
               {/* Hàng 2: Danh mục (8/12) + Đơn vị tính ngắn gọn (4/12) */}
               <div className="grid grid-cols-12 gap-3">
-                <div className="col-span-8">
+                <div ref={catBoxRef} className="relative col-span-8">
                   <label className="font-semibold text-[#5E4E45]">Danh mục *</label>
-                  <input
-                    required
-                    list="foodbeer-categories"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    placeholder="Chọn / gõ danh mục"
-                    className="mt-1.5 w-full rounded-xl border border-[#DFD4C5] bg-white px-4 py-3 text-base text-[#231914] outline-none focus:border-[#DC531F]"
-                  />
-                  <datalist id="foodbeer-categories">
-                    {categorySuggestions.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
+                  <div className="relative mt-1.5">
+                    <input
+                      ref={catInputRef}
+                      required
+                      value={category}
+                      onFocus={() => {
+                        setCatOpen(true);
+                        setCatActiveIdx(-1);
+                      }}
+                      onChange={(e) => {
+                        setCategory(e.target.value);
+                        setCatTyping(true);
+                        setCatOpen(true);
+                        setCatActiveIdx(0);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape' && catOpen) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setCatOpen(false);
+                          setCatTyping(false);
+                          return;
+                        }
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          if (!catOpen) {
+                            setCatOpen(true);
+                            setCatActiveIdx(0);
+                          } else {
+                            setCatActiveIdx((prev) =>
+                              filteredCategories.length === 0
+                                ? -1
+                                : (prev + 1) % filteredCategories.length,
+                            );
+                          }
+                        } else if (e.key === 'ArrowUp' && catOpen) {
+                          e.preventDefault();
+                          setCatActiveIdx((prev) =>
+                            filteredCategories.length === 0
+                              ? -1
+                              : (prev - 1 + filteredCategories.length) %
+                                filteredCategories.length,
+                          );
+                        } else if (e.key === 'Enter' && catOpen && catActiveIdx >= 0) {
+                          const picked = filteredCategories[catActiveIdx];
+                          if (picked) {
+                            e.preventDefault();
+                            selectCategory(picked);
+                          }
+                        }
+                      }}
+                      placeholder="Chọn hoặc gõ tên danh mục..."
+                      autoComplete="off"
+                      className={`w-full rounded-xl border bg-white py-3 pl-4 pr-10 text-base text-[#231914] outline-none transition-all duration-150 ${
+                        catOpen
+                          ? 'border-[#DC531F] ring-4 ring-[#DC531F]/10'
+                          : 'border-[#DFD4C5] hover:border-[#C9BAAB] focus:border-[#DC531F]'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label="Mở danh sách danh mục"
+                      onClick={() => {
+                        setCatTyping(false);
+                        setCatOpen((v) => !v);
+                        catInputRef.current?.focus();
+                      }}
+                      className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#746358] transition hover:bg-[#FAF7F2] hover:text-[#231914]"
+                    >
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform duration-200 ease-out ${
+                          catOpen ? 'rotate-180 text-[#DC531F]' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Custom Dropdown mượt mà đồng bộ màu FoodBeer */}
+                  <div
+                    className={`absolute left-0 right-0 top-full z-30 mt-1.5 origin-top overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white shadow-xl shadow-[#231914]/10 transition-all duration-150 ease-out ${
+                      catOpen
+                        ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
+                        : 'pointer-events-none -translate-y-1 scale-[0.98] opacity-0'
+                    }`}
+                  >
+                    <div className="max-h-56 overflow-y-auto p-1.5">
+                      {filteredCategories.map((c, idx) => {
+                        const selected = c.toLowerCase() === category.trim().toLowerCase();
+                        const highlighted = idx === catActiveIdx;
+                        return (
+                          <button
+                            key={c}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              selectCategory(c);
+                            }}
+                            onMouseEnter={() => setCatActiveIdx(idx)}
+                            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-100 ${
+                              selected
+                                ? 'bg-[#FCECE4] font-bold text-[#DC531F]'
+                                : highlighted
+                                ? 'bg-[#FAF7F2] font-semibold text-[#231914]'
+                                : 'font-medium text-[#231914] hover:bg-[#FAF7F2]'
+                            }`}
+                          >
+                            <span className="truncate">{c}</span>
+                            {selected && <Check className="h-4 w-4 shrink-0 text-[#DC531F]" />}
+                          </button>
+                        );
+                      })}
+
+                      {category.trim() && !exactCategoryMatch && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            selectCategory(category.trim());
+                          }}
+                          className="mt-1 flex w-full items-center gap-2 rounded-xl border border-dashed border-[#DC531F]/40 bg-[#FFF8F3] px-3 py-2.5 text-left text-sm font-bold text-[#DC531F] transition hover:bg-[#FCECE4]"
+                        >
+                          <Plus className="h-4 w-4 shrink-0" />
+                          <span className="truncate">
+                            Dùng danh mục mới &ldquo;{category.trim()}&rdquo;
+                          </span>
+                        </button>
+                      )}
+
+                      {filteredCategories.length === 0 && !category.trim() && (
+                        <div className="px-3 py-4 text-center text-xs text-[#8A796E]">
+                          Nhập tên danh mục mới cho món này
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="col-span-4">
