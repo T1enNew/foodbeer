@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: foodbeer123
       POSTGRES_DB: foodbeer_db
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - foodbeer_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
     container_name: foodbeer-redis
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     volumes:
       - foodbeer_redisdata:/data
     healthcheck:
