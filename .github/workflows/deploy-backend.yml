@@ -1,0 +1,46 @@
+name: Deploy Backend to VPS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'docker-compose.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy FoodBeer Backend via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST || '103.14.49.76' }}
+          username: ${{ secrets.VPS_USER || 'root' }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: 22
+          script_stop: true
+          script: |
+            export PATH=$PATH:/usr/local/bin:/usr/bin
+            cd /opt/foodbeer
+            git fetch origin main
+            git reset --hard origin/main
+            docker compose up -d
+            cd /opt/foodbeer/backend
+            npm ci --prefer-offline || npm install
+            npx prisma generate
+            npx prisma db push
+            npm run build
+            if pm2 describe foodbeer-api > /dev/null 2>&1; then
+              pm2 restart foodbeer-api --update-env
+            else
+              pm2 start dist/src/main.js --name foodbeer-api --node-args="--env-file=/opt/foodbeer/backend/.env"
+            fi
+            pm2 save
+            sleep 2
+            curl -fsS http://localhost:4000/menu/public > /dev/null && echo "Deploy OK - Backend healthy!"
