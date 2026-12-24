@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Award,
   CalendarCheck,
   ChevronRight,
   Clock,
@@ -19,7 +20,7 @@ import {
   UtensilsCrossed,
   X,
 } from 'lucide-react';
-import { API_URL, apiFetch, formatVnd } from '@/lib/api';
+import { API_URL, apiFetch, formatVnd, getCustomerSession, StoredCustomerSession } from '@/lib/api';
 import { PublicZoneSpace } from '@/components/ReservationSection';
 import MenuImageLightbox from '@/components/MenuImageLightbox';
 import ModernCarousel from '@/components/ModernCarousel';
@@ -117,6 +118,15 @@ export default function HomePage() {
   const [previewItem, setPreviewItem] = useState<MenuItem | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [memberSession, setMemberSession] = useState<StoredCustomerSession | null>(() =>
+    getCustomerSession(),
+  );
+
+  useEffect(() => {
+    const syncMember = () => setMemberSession(getCustomerSession());
+    window.addEventListener('foodbeer:customer-changed', syncMember);
+    return () => window.removeEventListener('foodbeer:customer-changed', syncMember);
+  }, []);
 
   useEffect(() => {
     Promise.all([
@@ -209,8 +219,22 @@ export default function HomePage() {
 
           <div className="flex items-center gap-2">
             <Link
+              to={memberSession ? '/member' : '/login'}
+              className="hidden items-center gap-1.5 rounded-lg border border-[#E2D8CA] bg-white px-3 py-2 text-xs font-semibold text-[#1C1613] transition hover:border-[#DC531F] hover:text-[#DC531F] sm:inline-flex"
+            >
+              <Award className="h-3.5 w-3.5 text-[#DC531F]" />
+              {memberSession ? (
+                <span className="max-w-[110px] truncate">
+                  {memberSession.customer.fullName.split(' ').slice(-1)[0]} •{' '}
+                  {memberSession.customer.points}đ
+                </span>
+              ) : (
+                'Đăng nhập'
+              )}
+            </Link>
+            <Link
               to="/scan"
-              className="hidden items-center gap-1.5 rounded-lg border border-[#E2D8CA] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613] sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-lg border border-[#E2D8CA] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613] lg:inline-flex"
             >
               <QrCode className="h-3.5 w-3.5 text-[#DC531F]" /> Quét QR
             </Link>
@@ -276,6 +300,19 @@ export default function HomePage() {
                 <span className="flex items-center gap-2.5">
                   <CalendarCheck className="h-4 w-4 text-[#DC531F]" />
                   Đặt bàn trực tuyến
+                </span>
+                <ChevronRight className="h-4 w-4 text-[#B6A79B]" />
+              </Link>
+              <Link
+                to={memberSession ? '/member' : '/login'}
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between py-3 transition hover:text-[#DC531F]"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Award className="h-4 w-4 text-[#DC531F]" />
+                  {memberSession
+                    ? `Hội viên (${memberSession.customer.points} điểm)`
+                    : 'Đăng nhập / Hội viên'}
                 </span>
                 <ChevronRight className="h-4 w-4 text-[#B6A79B]" />
               </Link>
@@ -894,6 +931,14 @@ export default function HomePage() {
                     </Link>
                   </li>
                   <li>
+                    <Link
+                      to={memberSession ? '/member' : '/login'}
+                      className="transition hover:text-white"
+                    >
+                      {memberSession ? 'Hội viên & Tích điểm' : 'Đăng nhập / Hội viên'}
+                    </Link>
+                  </li>
+                  <li>
                     <Link to="/scan" className="transition hover:text-white">
                       Quét QR gọi món
                     </Link>
@@ -920,8 +965,8 @@ export default function HomePage() {
 
           <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-5 text-[11.5px] text-white/45 sm:flex-row sm:items-center">
             <span>© {new Date().getFullYear()} FoodBeer Craft Beer &amp; Kitchen.</span>
-            <Link to="/login" className="transition hover:text-white">
-              Đăng nhập nhân sự →
+            <Link to={memberSession ? '/member' : '/login'} className="transition hover:text-white">
+              {memberSession ? 'Tài khoản Hội viên →' : 'Đăng nhập →'}
             </Link>
           </div>
         </div>

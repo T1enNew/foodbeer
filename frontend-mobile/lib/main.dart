@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/local_notification_service.dart';
+import 'core/realtime_socket_service.dart';
 import 'screens/admin_dashboard_screen.dart';
 import 'screens/guest_shell.dart';
 import 'screens/kds_printer_screen.dart';
@@ -87,13 +89,110 @@ class RootScreen extends StatefulWidget {
 class _RootScreenState extends State<RootScreen> {
   final ApiClient api = ApiClient();
   Map<String, dynamic>? currentUser;
-  bool _showInternalLogin = false;
+  Map<String, dynamic>? currentCustomer;
+  bool _showLogin = false;
+  bool _loginStartRegister = false;
+  int _guestInitialTab = 0;
+  String? _kickedNotice;
+  StreamSubscription<RealtimeEvent>? _rtSub;
+
+  @override
+  void initState() {
+    super.initState();
+    api.onSessionRevoked = _handleStaffSessionRevoked;
+    api.onCustomerSessionRevoked = _handleCustomerSessionRevoked;
+    _rtSub = RealtimeSocketService.instance.stream.listen((ev) {
+      if (ev.event != 'session:revoked' || ev.payload is! Map) return;
+      final p = ev.payload as Map;
+      if ((p['platform'] ?? '').toString() != 'APP') return;
+      final accountType = (p['accountType'] ?? 'STAFF').toString();
+      final activeSid = (p['activeSid'] ?? '').toString();
+      if (activeSid.isEmpty) return;
+
+      if (accountType == 'CUSTOMER') {
+        if (currentCustomer == null) return;
+        final cid = (currentCustomer!['id'] ?? '').toString();
+        if (cid == (p['userId'] ?? '').toString() && api.customerSessionId != activeSid) {
+          _handleCustomerSessionRevoked(
+            (p['reason'] ??
+                    'Tài khoản thành viên vừa đăng nhập trên thiết bị di động khác.')
+                .toString(),
+          );
+        }
+      } else {
+        if (currentUser == null) return;
+        final uid = (currentUser!['id'] ?? '').toString();
+        if (uid == (p['userId'] ?? '').toString() && api.sessionId != activeSid) {
+          _handleStaffSessionRevoked(
+            (p['reason'] ??
+                    'Tài khoản đã được đăng nhập trên thiết bị di động khác. Phiên này đã tự động đăng xuất.')
+                .toString(),
+          );
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _rtSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleStaffSessionRevoked(String reason) {
+    if (!mounted || currentUser == null) return;
+    setState(() {
+      api.token = null;
+      api.sessionId = null;
+      currentUser = null;
+      _showLogin = true;
+      _loginStartRegister = false;
+      _kickedNotice = reason;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(reason),
+        backgroundColor: FoodBeerColors.amber,
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
+
+  void _handleCustomerSessionRevoked(String reason) {
+    if (!mounted || currentCustomer == null) return;
+    setState(() {
+      api.customerToken = null;
+      api.customerSessionId = null;
+      currentCustomer = null;
+      _showLogin = true;
+      _loginStartRegister = false;
+      _kickedNotice = reason;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(reason),
+        backgroundColor: FoodBeerColors.amber,
+        duration: const Duration(seconds: 5),
+      ),
+    );
+  }
 
   void _onLoggedIn(String token, Map<String, dynamic> user) {
     setState(() {
       api.token = token;
       currentUser = Map<String, dynamic>.from(user);
-      _showInternalLogin = false;
+      _showLogin = false;
+      _kickedNotice = null;
+    });
+  }
+
+  void _onCustomerLoggedIn(String token, Map<String, dynamic> customer) {
+    setState(() {
+      api.customerToken = token;
+      currentCustomer = Map<String, dynamic>.from(customer);
+      _guestInitialTab = 4; // Mở thẳng tab Hội viên sau khi đăng nhập khách hàng
+      _showLogin = false;
+      _kickedNotice = null;
     });
   }
 
@@ -104,10 +203,15 @@ class _RootScreenState extends State<RootScreen> {
   }
 
   void _logout() {
+    if (api.token != null) {
+      api.post('/auth/logout').catchError((_) {});
+    }
     setState(() {
       api.token = null;
+      api.sessionId = null;
       currentUser = null;
-      _showInternalLogin = false;
+      _showLogin = false;
+      _kickedNotice = null;
     });
   }
 
@@ -148,17 +252,29 @@ class _RootScreenState extends State<RootScreen> {
       }
     }
 
-    if (_showInternalLogin) {
+    if (_showLogin) {
       return LoginScreen(
         api: api,
         onLoggedIn: _onLoggedIn,
-        onBackToGuest: () => setState(() => _showInternalLogin = false),
+        onCustomerLoggedIn: _onCustomerLoggedIn,
+        kickedNotice: _kickedNotice,
+        initialRegister: _loginStartRegister,
+        onBackToGuest: () => setState(() {
+          _showLogin = false;
+          _kickedNotice = null;
+        }),
       );
     }
 
     return GuestShell(
       api: api,
-      onOpenInternalLogin: () => setState(() => _showInternalLogin = true),
+      customer: currentCustomer,
+      initialTabIndex: _guestInitialTab,
+      onCustomerChanged: (cust) => setState(() => currentCustomer = cust),
+      onOpenInternalLogin: ({bool register = false}) => setState(() {
+        _showLogin = true;
+        _loginStartRegister = register;
+      }),
     );
   }
 }

@@ -21,7 +21,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { API_URL, apiFetch, formatVnd } from '@/lib/api';
+import { API_URL, apiFetch, formatVnd, getCustomerSession } from '@/lib/api';
 import MenuImageLightbox, { PreviewMenuItem } from '@/components/MenuImageLightbox';
 
 export interface PublicZoneSpace {
@@ -216,8 +216,9 @@ export default function ReservationSection({
 
   const [mode, setMode] = useState<'STANDARD' | 'PRE_ORDER' | 'LOOKUP'>(initialMode);
 
-  const [guestName, setGuestName] = useState('');
-  const [guestPhone, setGuestPhone] = useState('');
+  const initialCustomer = useMemo(() => getCustomerSession()?.customer || null, []);
+  const [guestName, setGuestName] = useState(initialCustomer?.fullName || '');
+  const [guestPhone, setGuestPhone] = useState(initialCustomer?.phone || '');
   const [guestCount, setGuestCount] = useState(4);
   const [zone, setZone] = useState(
     initialZone && zoneList.some((z) => z.name === initialZone)

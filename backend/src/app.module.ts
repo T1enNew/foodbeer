@@ -13,6 +13,7 @@ import { UploadsModule } from './uploads/uploads.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { ZonesModule } from './zones/zones.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { CustomersModule } from './customers/customers.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { NotificationsModule } from './notifications/notifications.module';
     ReservationsModule,
     ZonesModule,
     NotificationsModule,
+    CustomersModule,
   ],
 })
 export class AppModule {}

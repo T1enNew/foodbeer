@@ -14,6 +14,8 @@ class GuestBookingCard extends StatefulWidget {
   final List<dynamic> zones;
   final String initialZone;
   final int initialMode; // 0: STANDARD, 1: PRE_ORDER, 2: LOOKUP
+  final String? initialGuestName;
+  final String? initialGuestPhone;
 
   const GuestBookingCard({
     super.key,
@@ -22,6 +24,8 @@ class GuestBookingCard extends StatefulWidget {
     this.zones = const [],
     required this.initialZone,
     this.initialMode = 0,
+    this.initialGuestName,
+    this.initialGuestPhone,
   });
 
   @override
@@ -89,6 +93,12 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     super.initState();
     _mode = widget.initialMode;
     _zone = widget.initialZone;
+    if (widget.initialGuestName != null && widget.initialGuestName!.isNotEmpty) {
+      _nameCtrl.text = widget.initialGuestName!;
+    }
+    if (widget.initialGuestPhone != null && widget.initialGuestPhone!.isNotEmpty) {
+      _phoneCtrl.text = widget.initialGuestPhone!;
+    }
     final now = DateTime.now();
     final target = now.add(const Duration(hours: 3));
     if (target.hour >= 22 || target.hour < 10) {
@@ -111,6 +121,16 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     if (oldWidget.initialMode != widget.initialMode) {
       _mode = widget.initialMode;
       _activeReservation = null;
+    }
+    if (_nameCtrl.text.trim().isEmpty &&
+        widget.initialGuestName != null &&
+        widget.initialGuestName!.isNotEmpty) {
+      _nameCtrl.text = widget.initialGuestName!;
+    }
+    if (_phoneCtrl.text.trim().isEmpty &&
+        widget.initialGuestPhone != null &&
+        widget.initialGuestPhone!.isNotEmpty) {
+      _phoneCtrl.text = widget.initialGuestPhone!;
     }
   }
 

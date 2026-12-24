@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/api_client.dart';
 import '../core/realtime_socket_service.dart';
 import '../widgets/guest_booking_card.dart';
+import '../widgets/guest_member_view.dart';
 import '../widgets/guest_qr_order_view.dart';
 import '../widgets/menu_image_lightbox.dart';
 import '../widgets/web_chrome.dart';
@@ -19,11 +20,17 @@ import '../widgets/web_chrome.dart';
 /// - Tab 2 (Gọi món QR): Quét/chọn bàn 0 PIN, giỏ hàng + ghi chú, Undo 20s, gọi NV 1 chạm, VietQR
 class GuestShell extends StatefulWidget {
   final ApiClient api;
-  final VoidCallback onOpenInternalLogin;
+  final Map<String, dynamic>? customer;
+  final int initialTabIndex;
+  final void Function(Map<String, dynamic>? customer)? onCustomerChanged;
+  final void Function({bool register}) onOpenInternalLogin;
 
   const GuestShell({
     super.key,
     required this.api,
+    this.customer,
+    this.initialTabIndex = 0,
+    this.onCustomerChanged,
     required this.onOpenInternalLogin,
   });
 
@@ -71,9 +78,10 @@ class _GuestShellState extends State<GuestShell> {
   bool _isMenuJumping = false;
   Timer? _menuJumpTimer;
 
-  int _tabIndex = 0; // 0: Khám phá, 1: Thực đơn, 2: Đặt bàn (riêng), 3: Gọi món QR
+  int _tabIndex = 0; // 0: Khám phá, 1: Thực đơn, 2: Đặt bàn, 3: Gọi món QR, 4: Hội viên
   List<dynamic> _menu = [];
   List<dynamic> _zones = [];
+  Map<String, dynamic>? _member;
   bool _loading = true;
 
   // Lọc thực đơn đầy đủ
@@ -89,6 +97,8 @@ class _GuestShellState extends State<GuestShell> {
   @override
   void initState() {
     super.initState();
+    _tabIndex = widget.initialTabIndex;
+    _member = widget.customer;
     _loadData();
     _rtSub = RealtimeSocketService.instance.stream.listen((evt) {
       if (evt.event == 'tables:updated' ||
@@ -104,6 +114,17 @@ class _GuestShellState extends State<GuestShell> {
         });
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant GuestShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.customer != widget.customer) {
+      _member = widget.customer;
+    }
+    if (oldWidget.initialTabIndex != widget.initialTabIndex) {
+      _tabIndex = widget.initialTabIndex;
+    }
   }
 
   @override
@@ -295,11 +316,23 @@ class _GuestShellState extends State<GuestShell> {
                   ? _buildFullMenuTab()
                   : _tabIndex == 2
                       ? _buildBookingTab()
-                      : GuestQrOrderView(
-                          api: widget.api,
-                          menuItems: _menu,
-                          onRefreshParent: _loadData,
-                        ),
+                      : _tabIndex == 3
+                          ? GuestQrOrderView(
+                              api: widget.api,
+                              menuItems: _menu,
+                              onRefreshParent: _loadData,
+                            )
+                          : GuestMemberView(
+                              api: widget.api,
+                              initialCustomer: _member,
+                              onCustomerChanged: (cust) {
+                                setState(() => _member = cust);
+                                widget.onCustomerChanged?.call(cust);
+                              },
+                              onOpenUnifiedLogin: ({bool register = false}) =>
+                                  widget.onOpenInternalLogin(register: register),
+                              onOpenBooking: () => _openBookingScreen(),
+                            ),
       bottomNavigationBar: WebBottomNavBar(
         currentIndex: _tabIndex,
         onTap: (idx) => setState(() => _tabIndex = idx),
@@ -322,7 +355,12 @@ class _GuestShellState extends State<GuestShell> {
           WebNavItem(
             icon: Icons.qr_code_scanner_outlined,
             activeIcon: Icons.qr_code_scanner_rounded,
-            label: 'Gọi món QR',
+            label: 'Quét QR',
+          ),
+          WebNavItem(
+            icon: Icons.card_membership_outlined,
+            activeIcon: Icons.card_membership_rounded,
+            label: 'Hội viên',
           ),
         ],
       ),
@@ -391,27 +429,48 @@ class _GuestShellState extends State<GuestShell> {
                   ),
                 ),
                 InkWell(
-                  onTap: widget.onOpenInternalLogin,
-                  borderRadius: BorderRadius.circular(99),
+                  onTap: () {
+                    if (_member != null) {
+                      setState(() => _tabIndex = 4);
+                    } else {
+                      widget.onOpenInternalLogin();
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(10),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: FoodBeerColors.border),
+                      color: _member != null ? FoodBeerColors.terracottaSoft : Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _member != null
+                            ? FoodBeerColors.terracotta.withValues(alpha: 0.4)
+                            : FoodBeerColors.border,
+                      ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.person_outline_rounded,
-                            size: 16, color: FoodBeerColors.muted),
-                        SizedBox(width: 4),
+                        Icon(
+                          _member != null
+                              ? Icons.card_membership_rounded
+                              : Icons.login_rounded,
+                          size: 15,
+                          color: _member != null
+                              ? FoodBeerColors.terracotta
+                              : FoodBeerColors.espresso,
+                        ),
+                        const SizedBox(width: 5),
                         Text(
-                          'Nội bộ',
+                          _member != null
+                              ? '${(_member!['fullName'] ?? '').toString().trim().split(' ').last} • ${_member!['points'] ?? 0}đ'
+                              : 'Đăng nhập',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: FoodBeerColors.espresso,
+                            color: _member != null
+                                ? FoodBeerColors.terracotta
+                                : FoodBeerColors.espresso,
                           ),
                         ),
                       ],
@@ -1083,6 +1142,8 @@ class _GuestShellState extends State<GuestShell> {
             zones: _zones,
             initialZone: _bkZone,
             initialMode: _bkMode,
+            initialGuestName: _member?['fullName']?.toString(),
+            initialGuestPhone: _member?['phone']?.toString(),
           ),
         ],
       ),

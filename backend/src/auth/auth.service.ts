@@ -1,8 +1,13 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { randomUUID } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
+import { EventsGateway } from '../realtime/events.gateway';
+import { CustomersService, normalizePhone } from '../customers/customers.service';
+
+export type SessionPlatform = 'WEB' | 'APP';
 
 @Injectable()
 export class AuthService {
@@ -10,9 +15,41 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly audit: AuditService,
+    private readonly events: EventsGateway,
+    private readonly customersService: CustomersService,
   ) {}
 
-  async login(username: string, password: string) {
+  /** Đăng nhập hợp nhất 1 cửa cho cả Khách hàng thành viên (SĐT) lẫn Nhân sự nội bộ (username) */
+  async unifiedLogin(identifierRaw: string, password: string, platform?: string) {
+    const identifier = String(identifierRaw || '').trim();
+    if (!identifier || !password) {
+      throw new UnauthorizedException('Vui lòng nhập tài khoản / SĐT và mật khẩu');
+    }
+
+    // 1. Ưu tiên khớp tài khoản nội bộ theo username
+    const staffUser = await this.prisma.user.findUnique({ where: { username: identifier } });
+    if (staffUser) {
+      const res = await this.login(identifier, password, platform);
+      return { accountType: 'STAFF' as const, ...res };
+    }
+
+    // 2. Khớp tài khoản khách hàng thành viên theo số điện thoại
+    const phone = normalizePhone(identifier);
+    if (phone.length >= 9) {
+      const customer = await this.prisma.customer.findUnique({ where: { phone } });
+      if (customer) {
+        const res = await this.customersService.login(phone, password, platform);
+        return { accountType: 'CUSTOMER' as const, ...res };
+      }
+    }
+
+    throw new UnauthorizedException('Sai số điện thoại / tài khoản hoặc mật khẩu');
+  }
+
+  async login(username: string, password: string, platform?: string) {
+    const plat: SessionPlatform =
+      String(platform || '').toUpperCase() === 'APP' ? 'APP' : 'WEB';
+
     const user = await this.prisma.user.findUnique({
       where: { username },
       include: { branch: true },
@@ -26,16 +63,43 @@ export class AuthService {
       throw new UnauthorizedException('Mật khẩu không đúng');
     }
 
+    const sid = randomUUID();
+    const hadPreviousSession =
+      plat === 'APP' ? Boolean(user.activeAppSessionId) : Boolean(user.activeWebSessionId);
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: plat === 'APP' ? { activeAppSessionId: sid } : { activeWebSessionId: sid },
+    });
+
     const accessToken = await this.jwtService.signAsync({
       sub: user.id,
       username: user.username,
       fullName: user.fullName,
       role: user.role,
       branchId: user.branchId,
+      sid,
+      platform: plat,
+      accountType: 'STAFF',
+    });
+
+    // Đá tức thì phiên cũ cùng nền tảng (WEB chỉ giữ 1 phiên, APP chỉ giữ 1 phiên)
+    this.events.emitAll('session:revoked', {
+      accountType: 'STAFF',
+      userId: user.id,
+      platform: plat,
+      activeSid: sid,
+      reason:
+        plat === 'WEB'
+          ? 'Tài khoản đã được đăng nhập trên trình duyệt / tab Web khác.'
+          : 'Tài khoản đã được đăng nhập trên thiết bị di động khác.',
     });
 
     return {
       accessToken,
+      sessionId: sid,
+      platform: plat,
+      replacedPreviousSession: hadPreviousSession,
       user: {
         id: user.id,
         username: user.username,
@@ -45,6 +109,21 @@ export class AuthService {
         branchName: user.branch.name,
       },
     };
+  }
+
+  async logout(userId: string, platform?: SessionPlatform, sid?: string) {
+    const plat: SessionPlatform = platform === 'APP' ? 'APP' : 'WEB';
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return { ok: true };
+
+    const currentSid = plat === 'APP' ? user.activeAppSessionId : user.activeWebSessionId;
+    if (!sid || currentSid === sid) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: plat === 'APP' ? { activeAppSessionId: null } : { activeWebSessionId: null },
+      });
+    }
+    return { ok: true };
   }
 
   async getProfile(userId: string) {

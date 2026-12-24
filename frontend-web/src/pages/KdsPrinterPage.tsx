@@ -152,7 +152,7 @@ export default function KdsPrinterPage() {
   }, []);
 
   const logout = () => {
-    clearStoredSession();
+    clearStoredSession(true);
     setSession(null);
     navigate('/login');
   };

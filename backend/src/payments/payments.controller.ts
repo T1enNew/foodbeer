@@ -20,6 +20,14 @@ class PayOrderDto {
   @IsOptional()
   @IsString()
   idempotencyKey?: string;
+
+  @IsOptional()
+  @IsString()
+  customerPhone?: string;
+
+  @IsOptional()
+  @IsString()
+  voucherCode?: string;
 }
 
 class MockVietQrWebhookDto {
@@ -49,6 +57,8 @@ export class PaymentsController {
       method: dto.method,
       amount: dto.amount,
       idempotencyKey: dto.idempotencyKey || `pos-${dto.orderId}-${Date.now()}`,
+      customerPhone: dto.customerPhone,
+      voucherCode: dto.voucherCode,
       actorId: req.user.sub,
       actorRole: req.user.role,
     });

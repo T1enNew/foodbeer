@@ -6,12 +6,15 @@ import {
   PaymentMethod,
   PaymentStatus,
   PrintJobType,
+  ReservationStatus,
   TableStatus,
+  VoucherStatus,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../realtime/events.gateway';
 import { AuditService } from '../audit/audit.service';
 import { PrintService } from '../print/print.service';
+import { CustomersService } from '../customers/customers.service';
 
 @Injectable()
 export class PaymentsService {
@@ -20,6 +23,7 @@ export class PaymentsService {
     private readonly events: EventsGateway,
     private readonly audit: AuditService,
     private readonly printService: PrintService,
+    private readonly customersService: CustomersService,
   ) {}
 
   // Thu tiền đa phương thức tại quầy (hoặc gọi từ Webhook VietQR)
@@ -29,6 +33,8 @@ export class PaymentsService {
     amount: number;
     idempotencyKey: string;
     providerRef?: string;
+    customerPhone?: string;
+    voucherCode?: string;
     actorId?: string | null;
     actorRole: string;
   }) {
@@ -57,11 +63,73 @@ export class PaymentsService {
       throw new BadRequestException('Hóa đơn này đã được thanh toán đủ');
     }
 
+    // Áp dụng Voucher thành viên (nếu có) trước khi ghi nhận thanh toán
+    let voucherDiscount = 0;
+    let appliedVoucherCode: string | null = null;
+    let voucherOwnerPhone: string | null = null;
+    let effectiveOrderTotal = order.total;
+    let effectiveOrderDiscount = order.discount;
+
+    if (params.voucherCode && params.voucherCode.trim()) {
+      const code = params.voucherCode.trim().toUpperCase();
+      const voucher = await this.prisma.customerVoucher.findUnique({
+        where: { code },
+        include: { customer: true },
+      });
+      if (!voucher) {
+        throw new BadRequestException(`Không tìm thấy mã ưu đãi "${code}".`);
+      }
+      if (voucher.status !== VoucherStatus.ACTIVE) {
+        throw new BadRequestException(`Mã ưu đãi "${code}" đã được sử dụng hoặc hết hạn.`);
+      }
+      if (voucher.expiresAt < new Date()) {
+        await this.prisma.customerVoucher.update({
+          where: { id: voucher.id },
+          data: { status: VoucherStatus.EXPIRED },
+        });
+        throw new BadRequestException(`Mã ưu đãi "${code}" đã hết hạn.`);
+      }
+      if (order.total < voucher.minOrderAmount) {
+        throw new BadRequestException(
+          `Mã "${code}" yêu cầu hóa đơn tối thiểu ${voucher.minOrderAmount.toLocaleString('vi-VN')}đ.`,
+        );
+      }
+
+      voucherDiscount = Math.min(voucher.discountAmount, order.total);
+      effectiveOrderDiscount = order.discount + voucherDiscount;
+      effectiveOrderTotal = Math.max(0, order.total - voucherDiscount);
+      appliedVoucherCode = voucher.code;
+      voucherOwnerPhone = voucher.customer.phone;
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            discount: effectiveOrderDiscount,
+            total: effectiveOrderTotal,
+          },
+        });
+        await tx.customerVoucher.update({
+          where: { id: voucher.id },
+          data: {
+            status: VoucherStatus.USED,
+            usedOrderId: order.id,
+            usedAt: new Date(),
+          },
+        });
+      });
+    }
+
+    const effectivePayAmount =
+      voucherDiscount > 0 && params.amount > effectiveOrderTotal
+        ? effectiveOrderTotal
+        : params.amount;
+
     const payment = await this.prisma.payment.create({
       data: {
         orderId: order.id,
         method: params.method,
-        amount: params.amount,
+        amount: effectivePayAmount,
         providerRef: params.providerRef,
         idempotencyKey: params.idempotencyKey,
         status: PaymentStatus.COMPLETED,
@@ -72,13 +140,14 @@ export class PaymentsService {
     const totalPaid =
       order.payments
         .filter((p) => p.status === PaymentStatus.COMPLETED)
-        .reduce((acc, p) => acc + p.amount, 0) + params.amount;
+        .reduce((acc, p) => acc + p.amount, 0) + effectivePayAmount;
 
     const table = order.session.table;
     const branch = table.branch;
     let orderCompleted = false;
+    let loyaltyResult: any = null;
 
-    if (totalPaid >= order.total) {
+    if (totalPaid >= effectiveOrderTotal) {
       orderCompleted = true;
       await this.prisma.$transaction(async (tx) => {
         await tx.order.update({
@@ -94,6 +163,30 @@ export class PaymentsService {
           data: { status: TableStatus.EMPTY },
         });
       });
+
+      // Tự cộng điểm thành viên (ưu tiên SĐT thu ngân nhập -> SĐT chủ voucher -> SĐT đặt bàn check-in)
+      let loyaltyPhone = params.customerPhone?.trim() || voucherOwnerPhone || '';
+      if (!loyaltyPhone) {
+        const checkedInRes = await this.prisma.reservation.findFirst({
+          where: {
+            assignedTableId: table.id,
+            status: ReservationStatus.CHECKED_IN,
+            updatedAt: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) },
+          },
+          orderBy: { updatedAt: 'desc' },
+        });
+        if (checkedInRes?.guestPhone) {
+          loyaltyPhone = checkedInRes.guestPhone;
+        }
+      }
+      if (loyaltyPhone) {
+        loyaltyResult = await this.customersService.awardPointsForPaidOrder({
+          phoneRaw: loyaltyPhone,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          paidTotal: effectiveOrderTotal,
+        });
+      }
 
       const activeItems = order.batches
         .filter((b) => b.status !== BatchStatus.CANCELLED_BY_CUSTOMER)
@@ -114,9 +207,11 @@ export class PaymentsService {
           printedAt: new Date().toISOString(),
           method: params.method,
           subtotal: order.subtotal,
-          discount: order.discount,
-          total: order.total,
+          discount: effectiveOrderDiscount,
+          total: effectiveOrderTotal,
           paidAmount: totalPaid,
+          voucherCode: appliedVoucherCode,
+          voucherDiscount,
           items: activeItems.map((i) => ({
             name: i.itemNameSnapshot,
             qty: i.qty,
@@ -137,16 +232,27 @@ export class PaymentsService {
       entityId: order.id,
       afterJson: {
         method: params.method,
-        amount: params.amount,
+        amount: effectivePayAmount,
         idempotencyKey: params.idempotencyKey,
         orderCompleted,
+        voucherCode: appliedVoucherCode,
+        voucherDiscount,
+        loyaltyPointsEarned: loyaltyResult?.pointsEarned ?? 0,
       },
     });
 
     this.events.emitAll('tables:updated', { tableId: table.id });
     this.events.emitAll('order:updated', { orderId: order.id, qrToken: table.qrToken });
 
-    return { payment, totalPaid, orderCompleted, duplicateIgnored: false };
+    return {
+      payment,
+      totalPaid,
+      orderCompleted,
+      duplicateIgnored: false,
+      voucherDiscount,
+      voucherCode: appliedVoucherCode,
+      loyalty: loyaltyResult,
+    };
   }
 
   // Mock Bank Webhook VietQR (để test tự động xác nhận chuyển khoản trên laptop)

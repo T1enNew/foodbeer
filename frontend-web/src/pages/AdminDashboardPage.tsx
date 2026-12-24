@@ -170,7 +170,7 @@ export default function AdminDashboardPage() {
   }
 
   const logout = () => {
-    clearStoredSession();
+    clearStoredSession(true);
     setSession(null);
     navigate('/login');
   };

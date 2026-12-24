@@ -120,6 +120,25 @@ enum ReservationStatus {
   NO_SHOW
 }
 
+enum CustomerTier {
+  MEMBER
+  SILVER
+  GOLD
+  VIP
+}
+
+enum PointTxType {
+  EARN
+  REDEEM
+  ADJUST
+}
+
+enum VoucherStatus {
+  ACTIVE
+  USED
+  EXPIRED
+}
+
 model Branch {
   id                 String   @id @default(cuid())
   tenantId           String   @default("tenant-default")
@@ -149,17 +168,19 @@ model Branch {
 }
 
 model User {
-  id              String   @id @default(cuid())
-  branchId        String
-  branch          Branch   @relation(fields: [branchId], references: [id])
-  username        String   @unique
-  passwordHash    String
-  fullName        String
-  role            Role
-  permissionsJson Json?
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  branchId           String
+  branch             Branch   @relation(fields: [branchId], references: [id])
+  username           String   @unique
+  passwordHash       String
+  fullName           String
+  role               Role
+  permissionsJson    Json?
+  isActive           Boolean  @default(true)
+  activeWebSessionId String?
+  activeAppSessionId String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   openedSessions   TableSession[]   @relation("OpenedSessions")
   confirmedBatches OrderBatch[]     @relation("ConfirmedBatches")
@@ -475,4 +496,55 @@ model UserNotification {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+model Customer {
+  id                 String       @id @default(cuid())
+  phone              String       @unique
+  passwordHash       String
+  fullName           String
+  email              String?
+  points             Int          @default(0)
+  lifetimePoints     Int          @default(0)
+  tier               CustomerTier @default(MEMBER)
+  isActive           Boolean      @default(true)
+  activeWebSessionId String?
+  activeAppSessionId String?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  pointTransactions PointTransaction[]
+  vouchers          CustomerVoucher[]
+}
+
+model PointTransaction {
+  id          String      @id @default(cuid())
+  customerId  String
+  customer    Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  type        PointTxType
+  points      Int
+  orderId     String?
+  orderNumber String?
+  note        String
+  createdAt   DateTime    @default(now())
+
+  @@index([customerId, createdAt])
+}
+
+model CustomerVoucher {
+  id             String        @id @default(cuid())
+  customerId     String
+  customer       Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  code           String        @unique
+  title          String
+  discountAmount Int
+  minOrderAmount Int           @default(0)
+  pointsCost     Int           @default(0)
+  status         VoucherStatus @default(ACTIVE)
+  usedOrderId    String?
+  usedAt         DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime      @default(now())
+
+  @@index([customerId, status])
 }

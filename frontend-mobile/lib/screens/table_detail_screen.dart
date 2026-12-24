@@ -461,17 +461,247 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
     final paidAmt = (order['paidAmount'] ?? 0) as num;
     final due = (order['remainingDue'] ?? (total - paidAmt)) as num;
     final payAmount = due > 0 ? due : 0;
-    try {
-      await widget.api.post('/payments/pay', {
-        'orderId': order['id'],
-        'method': 'CASH',
-        'amount': payAmount,
-      });
-      _snack('Đã thu ${formatVnd(payAmount)} & đóng bàn!');
+
+    final phoneCtrl = TextEditingController();
+    final voucherCtrl = TextEditingController();
+    Map<String, dynamic>? memberData;
+    bool lookingUp = false;
+    bool paying = false;
+
+    final paid = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final activeVouchers =
+              (memberData?['activeVouchers'] as List? ?? []);
+          final matchedVoucher = activeVouchers.cast<Map<String, dynamic>?>().firstWhere(
+                (v) =>
+                    v != null &&
+                    (v['code'] ?? '').toString().toUpperCase() ==
+                        voucherCtrl.text.trim().toUpperCase(),
+                orElse: () => null,
+              );
+          final previewDiscount = matchedVoucher != null &&
+                  payAmount >= ((matchedVoucher['minOrderAmount'] ?? 0) as num)
+              ? (((matchedVoucher['discountAmount'] ?? 0) as num)
+                  .clamp(0, payAmount))
+              : 0;
+          final finalPay = (payAmount - previewDiscount).clamp(0, payAmount);
+
+          Future<void> lookup() async {
+            final clean = phoneCtrl.text.trim();
+            if (clean.length < 9) {
+              setSheetState(() => memberData = null);
+              return;
+            }
+            setSheetState(() => lookingUp = true);
+            try {
+              final res = await widget.api.get(
+                '/customers/lookup-phone?phone=${Uri.encodeComponent(clean)}',
+              ) as Map<String, dynamic>;
+              setSheetState(() {
+                memberData = res;
+                lookingUp = false;
+              });
+            } catch (_) {
+              setSheetState(() {
+                memberData = null;
+                lookingUp = false;
+              });
+            }
+          }
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              14,
+              18,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Xác nhận Thanh toán',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: FoodBeerColors.espresso,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'SĐT thành viên (tích điểm)',
+                          hintText: 'Tùy chọn...',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: lookingUp ? null : lookup,
+                        child: Text(lookingUp ? '...' : 'Tìm'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (memberData?['found'] == true && memberData?['customer'] != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text(
+                      'Hội viên: ${memberData!['customer']['fullName']} • ${memberData!['customer']['points']} điểm',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: FoodBeerColors.emerald,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: voucherCtrl,
+                  textCapitalization: TextCapitalization.characters,
+                  onChanged: (_) => setSheetState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Mã Voucher giảm giá (tùy chọn)',
+                    hintText: 'VD: FB30K-A1B2',
+                  ),
+                ),
+                if (activeVouchers.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: activeVouchers.map((raw) {
+                      final v = raw as Map<String, dynamic>;
+                      final code = (v['code'] ?? '').toString();
+                      final eligible =
+                          payAmount >= ((v['minOrderAmount'] ?? 0) as num);
+                      final selected = voucherCtrl.text.trim().toUpperCase() == code;
+                      return ChoiceChip(
+                        label: Text(
+                          '$code (-${formatVnd((v['discountAmount'] ?? 0) as num)})',
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
+                        selected: selected,
+                        onSelected: eligible
+                            ? (_) => setSheetState(() {
+                                  voucherCtrl.text = selected ? '' : code;
+                                })
+                            : null,
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAF8F5),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: FoodBeerColors.border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Khách cần thanh toán',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        formatVnd(finalPay),
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: FoodBeerColors.emerald,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton(
+                    onPressed: paying
+                        ? null
+                        : () async {
+                            setSheetState(() => paying = true);
+                            try {
+                              final res = await widget.api.post('/payments/pay', {
+                                'orderId': order['id'],
+                                'method': 'CASH',
+                                'amount': finalPay,
+                                if (phoneCtrl.text.trim().isNotEmpty)
+                                  'customerPhone': phoneCtrl.text.trim(),
+                                if (voucherCtrl.text.trim().isNotEmpty)
+                                  'voucherCode': voucherCtrl.text.trim().toUpperCase(),
+                              }) as Map<String, dynamic>;
+                              final loyalty = res['loyalty'];
+                              final bonus = loyalty is Map
+                                  ? ' • +${loyalty['pointsEarned']}đ cho ${loyalty['customerName']}'
+                                  : '';
+                              _snack('Đã thu ${formatVnd(finalPay)} & đóng bàn!$bonus');
+                              if (ctx.mounted) Navigator.pop(ctx, true);
+                            } catch (e) {
+                              setSheetState(() => paying = false);
+                              _snack(
+                                e.toString().replaceFirst('Exception: ', ''),
+                                error: true,
+                              );
+                            }
+                          },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: FoodBeerColors.emerald,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    child: Text(
+                      paying ? 'Đang xử lý...' : 'Thu tiền & Đóng bàn',
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (paid == true) {
       widget.onChanged();
       if (mounted) Navigator.pop(context);
-    } catch (e) {
-      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
     }
   }
 

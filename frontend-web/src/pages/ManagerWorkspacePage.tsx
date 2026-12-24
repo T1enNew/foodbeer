@@ -130,6 +130,20 @@ export default function ManagerWorkspacePage() {
 
   const [tables, setTables] = useState<FloorTable[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [checkoutPhone, setCheckoutPhone] = useState('');
+  const [checkoutVoucher, setCheckoutVoucher] = useState('');
+  const [checkoutMember, setCheckoutMember] = useState<{
+    found: boolean;
+    customer: { fullName: string; phone: string; points: number; tier: string } | null;
+    activeVouchers: Array<{
+      id: string;
+      code: string;
+      title: string;
+      discountAmount: number;
+      minOrderAmount: number;
+    }>;
+  } | null>(null);
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [mobileTableSheetOpen, setMobileTableSheetOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [qrModalTable, setQrModalTable] = useState<FloorTable | null>(null);
@@ -321,7 +335,7 @@ export default function ManagerWorkspacePage() {
   const pendingApprovalsCount = dashboard?.pendingApprovals?.length || 0;
 
   const logout = () => {
-    clearStoredSession();
+    clearStoredSession(true);
     setSession(null);
     navigate('/login');
   };
@@ -422,14 +436,52 @@ export default function ManagerWorkspacePage() {
     loadAll();
   };
 
+  const lookupCheckoutMember = async (phoneVal = checkoutPhone) => {
+    const clean = phoneVal.trim();
+    if (clean.length < 9) {
+      setCheckoutMember(null);
+      return;
+    }
+    setLookupBusy(true);
+    try {
+      const res = await apiFetch<any>(
+        `/customers/lookup-phone?phone=${encodeURIComponent(clean)}`,
+        { token: session.token },
+      );
+      setCheckoutMember(res);
+    } catch {
+      setCheckoutMember(null);
+    } finally {
+      setLookupBusy(false);
+    }
+  };
+
   const payCash = async (orderId: string, amount: number) => {
-    await apiFetch('/payments/pay', {
-      method: 'POST',
-      token: session.token,
-      body: JSON.stringify({ orderId, method: 'CASH', amount }),
-    });
-    flash('Đã thu tiền mặt, xuất hóa đơn 80mm & đóng phiên bàn!');
-    loadAll();
+    try {
+      const res = await apiFetch<any>('/payments/pay', {
+        method: 'POST',
+        token: session.token,
+        body: JSON.stringify({
+          orderId,
+          method: 'CASH',
+          amount,
+          ...(checkoutPhone.trim() ? { customerPhone: checkoutPhone.trim() } : {}),
+          ...(checkoutVoucher.trim() ? { voucherCode: checkoutVoucher.trim().toUpperCase() } : {}),
+        }),
+      });
+      setCheckoutPhone('');
+      setCheckoutVoucher('');
+      setCheckoutMember(null);
+      const bonusNote = res?.loyalty
+        ? ` • Đã cộng +${res.loyalty.pointsEarned}đ cho ${res.loyalty.customerName}`
+        : '';
+      const voucherNote =
+        res?.voucherDiscount > 0 ? ` (Đã giảm ${formatVnd(res.voucherDiscount)} voucher)` : '';
+      flash(`Đã thu tiền mặt, xuất hóa đơn 80mm & đóng phiên bàn!${voucherNote}${bonusNote}`);
+      loadAll();
+    } catch (e: any) {
+      flash(`Lỗi thanh toán: ${e.message}`);
+    }
   };
 
   const markRequestDone = async (id: string) => {
@@ -938,8 +990,82 @@ export default function ManagerWorkspacePage() {
                   0,
                   selectedTable.activeOrder.total - (selectedTable.activeOrder.paidAmount || 0),
                 );
+              const matchedVoucher = checkoutMember?.activeVouchers.find(
+                (v) => v.code.toUpperCase() === checkoutVoucher.trim().toUpperCase(),
+              );
+              const previewDiscount =
+                matchedVoucher && due >= matchedVoucher.minOrderAmount
+                  ? Math.min(matchedVoucher.discountAmount, due)
+                  : 0;
+              const finalDue = Math.max(0, due - previewDiscount);
+
               return (
-                <div className="space-y-2 border-t border-[#EFE6DA] pt-3">
+                <div className="space-y-2.5 border-t border-[#EFE6DA] pt-3">
+                  {/* Tích điểm thành viên & Áp mã Voucher (tùy chọn) */}
+                  <div className="rounded-xl border border-[#EAE2D7] bg-[#FAF7F2] p-2.5 text-xs">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#1C1613]">
+                        Thành viên &amp; Voucher (tùy chọn)
+                      </span>
+                      {checkoutMember?.found && checkoutMember.customer && (
+                        <span className="truncate rounded bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-bold text-emerald-700">
+                          {checkoutMember.customer.fullName} • {checkoutMember.customer.points}đ
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <input
+                        value={checkoutPhone}
+                        onChange={(e) => {
+                          setCheckoutPhone(e.target.value);
+                          if (e.target.value.trim().length < 9) setCheckoutMember(null);
+                        }}
+                        onBlur={() => lookupCheckoutMember()}
+                        placeholder="SĐT tích điểm..."
+                        className="h-8 min-w-0 flex-1 rounded-lg border border-[#E2D8CA] bg-white px-2.5 text-xs outline-none focus:border-[#1C1613]"
+                      />
+                      <button
+                        type="button"
+                        disabled={lookupBusy}
+                        onClick={() => lookupCheckoutMember()}
+                        className="h-8 shrink-0 rounded-lg border border-[#E2D8CA] bg-white px-2.5 text-[11px] font-semibold text-[#1C1613] hover:border-[#1C1613]"
+                      >
+                        {lookupBusy ? '...' : 'Tìm'}
+                      </button>
+                      <input
+                        value={checkoutVoucher}
+                        onChange={(e) => setCheckoutVoucher(e.target.value.toUpperCase())}
+                        placeholder="Mã voucher"
+                        className="h-8 w-28 shrink-0 rounded-lg border border-[#E2D8CA] bg-white px-2 text-xs font-semibold uppercase outline-none focus:border-[#DC531F]"
+                      />
+                    </div>
+                    {checkoutMember?.found && checkoutMember.activeVouchers.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {checkoutMember.activeVouchers.map((v) => {
+                          const eligible = due >= v.minOrderAmount;
+                          const picked = checkoutVoucher === v.code;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              disabled={!eligible}
+                              onClick={() => setCheckoutVoucher(picked ? '' : v.code)}
+                              className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                                picked
+                                  ? 'border-[#DC531F] bg-[#DC531F] text-white'
+                                  : eligible
+                                  ? 'border-[#DC531F]/40 bg-white text-[#DC531F] hover:bg-[#FCECE4]'
+                                  : 'cursor-not-allowed border-[#E6DDD1] bg-white/60 text-[#9A897D]'
+                              }`}
+                            >
+                              {v.code} (-{formatVnd(v.discountAmount)})
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex gap-2">
                     <button
                       onClick={() => printPreBill(selectedTable.activeOrder!.id)}
@@ -948,10 +1074,10 @@ export default function ManagerWorkspacePage() {
                       Tạm tính 80mm
                     </button>
                     <button
-                      onClick={() => payCash(selectedTable.activeOrder!.id, due)}
+                      onClick={() => payCash(selectedTable.activeOrder!.id, finalDue)}
                       className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
                     >
-                      Thu tiền ({formatVnd(due)})
+                      Thu tiền ({formatVnd(finalDue)})
                     </button>
                   </div>
                   {selectedTable.activeOrder.total === 0 && (

@@ -29,38 +29,60 @@ class ApiClient {
   }
 
   String? token;
+  String? sessionId;
+  String? customerToken;
+  String? customerSessionId;
+  void Function(String reason)? onSessionRevoked;
+  void Function(String reason)? onCustomerSessionRevoked;
 
-  Map<String, String> _headers() => {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      };
-
-  Future<dynamic> get(String path) async {
-    final res = await http.get(Uri.parse('$baseUrl$path'), headers: _headers());
-    return _decode(res);
+  Map<String, String> _headers({bool useCustomerToken = false}) {
+    final activeToken = useCustomerToken ? customerToken : token;
+    return {
+      'Content-Type': 'application/json',
+      if (activeToken != null) 'Authorization': 'Bearer $activeToken',
+    };
   }
 
-  Future<dynamic> post(String path, [Map<String, dynamic>? body]) async {
+  Future<dynamic> get(String path, {bool useCustomerToken = false}) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl$path'),
+      headers: _headers(useCustomerToken: useCustomerToken),
+    );
+    return _decode(res, useCustomerToken: useCustomerToken);
+  }
+
+  Future<dynamic> post(
+    String path, [
+    Map<String, dynamic>? body,
+    bool useCustomerToken = false,
+  ]) async {
     final res = await http.post(
       Uri.parse('$baseUrl$path'),
-      headers: _headers(),
+      headers: _headers(useCustomerToken: useCustomerToken),
       body: body != null ? jsonEncode(body) : null,
     );
-    return _decode(res);
+    return _decode(res, useCustomerToken: useCustomerToken);
   }
 
-  Future<dynamic> patch(String path, [Map<String, dynamic>? body]) async {
+  Future<dynamic> patch(
+    String path, [
+    Map<String, dynamic>? body,
+    bool useCustomerToken = false,
+  ]) async {
     final res = await http.patch(
       Uri.parse('$baseUrl$path'),
-      headers: _headers(),
+      headers: _headers(useCustomerToken: useCustomerToken),
       body: body != null ? jsonEncode(body) : null,
     );
-    return _decode(res);
+    return _decode(res, useCustomerToken: useCustomerToken);
   }
 
-  Future<dynamic> delete(String path) async {
-    final res = await http.delete(Uri.parse('$baseUrl$path'), headers: _headers());
-    return _decode(res);
+  Future<dynamic> delete(String path, {bool useCustomerToken = false}) async {
+    final res = await http.delete(
+      Uri.parse('$baseUrl$path'),
+      headers: _headers(useCustomerToken: useCustomerToken),
+    );
+    return _decode(res, useCustomerToken: useCustomerToken);
   }
 
   /// Upload ảnh từ thiết bị lên `/uploads/image`, trả về relative path `/uploads/...`
@@ -96,7 +118,7 @@ class ApiClient {
     return relPath;
   }
 
-  dynamic _decode(http.Response res) {
+  dynamic _decode(http.Response res, {bool useCustomerToken = false}) {
     final data = res.body.isNotEmpty ? jsonDecode(res.body) : null;
     if (res.statusCode >= 400) {
       final msg = data is Map && data['message'] != null
@@ -104,6 +126,13 @@ class ApiClient {
               ? (data['message'] as List).join(', ')
               : data['message'].toString())
           : 'Lỗi kết nối (${res.statusCode})';
+      if (res.statusCode == 401 && data is Map && data['code'] == 'SESSION_REPLACED') {
+        if (useCustomerToken) {
+          onCustomerSessionRevoked?.call(msg);
+        } else {
+          onSessionRevoked?.call(msg);
+        }
+      }
       throw Exception(msg);
     }
     return data;

@@ -17,6 +17,9 @@ export interface JwtUserPayload {
   fullName: string;
   role: Role;
   branchId: string;
+  sid?: string;
+  platform?: 'WEB' | 'APP';
+  accountType?: 'STAFF' | 'CUSTOMER';
 }
 
 @Injectable()
@@ -42,9 +45,25 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn');
     }
 
+    if (payload.accountType === 'CUSTOMER') {
+      throw new ForbiddenException('Tài khoản khách hàng không có quyền truy cập nội bộ');
+    }
+
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || !user.isActive) {
       throw new UnauthorizedException('Tài khoản đã bị khóa');
+    }
+
+    const platform = payload.platform === 'APP' ? 'APP' : 'WEB';
+    const activeSid = platform === 'APP' ? user.activeAppSessionId : user.activeWebSessionId;
+    if (activeSid && payload.sid !== activeSid) {
+      throw new UnauthorizedException({
+        code: 'SESSION_REPLACED',
+        message:
+          platform === 'WEB'
+            ? 'Phiên đăng nhập đã kết thúc do tài khoản đăng nhập ở trình duyệt/tab Web khác.'
+            : 'Phiên đăng nhập đã kết thúc do tài khoản đăng nhập ở thiết bị di động khác.',
+      });
     }
 
     req.user = {
@@ -53,6 +72,8 @@ export class JwtAuthGuard implements CanActivate {
       fullName: user.fullName,
       role: user.role,
       branchId: user.branchId,
+      sid: payload.sid,
+      platform,
     };
 
     const requiredRoles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, [
