@@ -20,8 +20,8 @@ import {
   Unlock,
   UserPlus,
   Users,
+  UtensilsCrossed,
   X,
-  ZoomIn,
 } from 'lucide-react';
 import {
   apiFetch,
@@ -32,10 +32,8 @@ import {
   getStoredSession,
   StoredSession,
 } from '@/lib/api';
-import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
-import MenuImageLightbox, { PreviewMenuItem } from '@/components/MenuImageLightbox';
+import MenuManagementModule from '@/components/MenuManagementModule';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
-import MoneyInput from '@/components/MoneyInput';
 import SoftIconSidebar, { SidebarNavGroup } from '@/components/SoftIconSidebar';
 import ZoneSpaceStrip, { ZoneSpaceItem } from '@/components/ZoneSpaceStrip';
 import DailySalesReportModule from '@/components/DailySalesReportModule';
@@ -93,13 +91,6 @@ export default function AdminDashboardPage() {
   const [bankAccount, setBankAccount] = useState('');
   const [bankAccountName, setBankAccountName] = useState('');
 
-  // Chỉnh COGS inline & Modal Thêm/Sửa món (ADM-02)
-  const [cogsEditId, setCogsEditId] = useState<string | null>(null);
-  const [cogsVal, setCogsVal] = useState<number>(0);
-  const [priceVal, setPriceVal] = useState<number>(0);
-  const [menuModalOpen, setMenuModalOpen] = useState(false);
-  const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
-  const [previewMenuItem, setPreviewMenuItem] = useState<PreviewMenuItem | null>(null);
   const [tableModalOpen, setTableModalOpen] = useState(false);
   const [zones, setZones] = useState<ZoneSpaceItem[]>([]);
   const [editingTable, setEditingTable] = useState<EditableTable | null>(null);
@@ -184,34 +175,6 @@ export default function AdminDashboardPage() {
     navigate('/login');
   };
 
-  const saveCogsItem = async (id: string) => {
-    await apiFetch(`/menu/${id}`, {
-      method: 'PATCH',
-      token: session.token,
-      body: JSON.stringify({
-        costCogs: Math.max(0, cogsVal || 0),
-        price: Math.max(0, priceVal || 0),
-      }),
-    });
-    setCogsEditId(null);
-    flash('Đã cập nhật Giá vốn (COGS) & Giá bán món!');
-    loadAll();
-  };
-
-  const deleteMenuItem = async (item: any) => {
-    if (!window.confirm(`Xóa món "${item.name}" khỏi thực đơn?`)) return;
-    try {
-      await apiFetch(`/menu/${item.id}`, {
-        method: 'DELETE',
-        token: session.token,
-      });
-      flash(`Đã xóa món "${item.name}" khỏi thực đơn!`);
-      loadAll();
-    } catch (err: any) {
-      flash(err.message);
-    }
-  };
-
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -283,7 +246,7 @@ export default function AdminDashboardPage() {
   const navItems: Array<{ id: AdminModule; label: string; shortLabel: string; icon: any }> = [
     { id: 'revenue', label: 'Dashboard Doanh thu & Lãi', shortLabel: 'Doanh thu', icon: BarChart3 },
     { id: 'report', label: 'Thống kê Ngày & Giao dịch', shortLabel: 'Báo cáo', icon: Receipt },
-    { id: 'cogs', label: 'Giá vốn (COGS) & Margin', shortLabel: 'COGS', icon: Coins },
+    { id: 'cogs', label: 'Quản lý Thực đơn', shortLabel: 'Thực đơn', icon: UtensilsCrossed },
     { id: 'rbac', label: 'Tài khoản & Phân quyền', shortLabel: 'RBAC', icon: Users },
     { id: 'master', label: 'VietQR & Mã QR Bàn', shortLabel: 'VietQR', icon: CreditCard },
     { id: 'audit', label: 'Audit Log & Hệ thống', shortLabel: 'Audit', icon: ShieldCheck },
@@ -304,7 +267,7 @@ export default function AdminDashboardPage() {
       label: 'Tài chính & Thanh toán',
       icon: Coins,
       items: [
-        { id: 'cogs', label: 'Giá vốn (COGS) & Margin', icon: Coins },
+        { id: 'cogs', label: 'Quản lý Thực đơn', icon: UtensilsCrossed },
         { id: 'master', label: 'VietQR & Mã QR Bàn', icon: CreditCard },
       ],
     },
@@ -666,162 +629,15 @@ export default function AdminDashboardPage() {
             />
           )}
 
-          {/* ================= MODULE 2: QUẢN LÝ GIÁ VỐN (COGS) & MARGIN ================= */}
+          {/* ================= MODULE 2: QUẢN LÝ THỰC ĐƠN (ADMIN — ĐẦY ĐỦ GIÁ BÁN, GIÁ VỐN COGS & XÓA MÓN) ================= */}
           {activeModule === 'cogs' && (
-            <div className="rounded-3xl border border-[#E8DDD0] bg-white p-6 shadow-sm">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-lg font-bold text-[#231914]">
-                    Thực đơn, Giá vốn (COGS) &amp; Biên lợi nhuận (ADM-02)
-                  </h2>
-                  <p className="text-xs text-[#746358]">
-                    Chủ quán có toàn quyền thêm món kèm giá vốn, chỉnh sửa chi tiết và xóa món (COGS ẩn khỏi Manager &amp; Staff).
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    setEditingMenuItem(null);
-                    setMenuModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#DC531F] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#B94114]"
-                >
-                  <Plus className="h-4 w-4" /> Thêm món mới
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-xs">
-                  <thead className="border-b border-[#EFE6DA] text-[#8A796E]">
-                    <tr>
-                      <th className="py-3">Món ăn</th>
-                      <th className="py-3">Danh mục</th>
-                      <th className="py-3 text-right">Giá bán</th>
-                      <th className="py-3 text-right">Giá vốn (COGS)</th>
-                      <th className="py-3 text-right">Lãi / món</th>
-                      <th className="py-3 text-right">Biên lãi</th>
-                      <th className="py-3 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#F4EDE2]">
-                    {menuItems.map((m) => {
-                      const profit = (m.price || 0) - (m.costCogs || 0);
-                      const margin = m.price > 0 ? Math.round((profit / m.price) * 100) : 0;
-                      const editing = cogsEditId === m.id;
-                      return (
-                        <tr key={m.id}>
-                          <td className="py-3 font-bold text-[#231914]">
-                            <div className="flex items-center gap-2.5">
-                              <button
-                                type="button"
-                                onClick={() => setPreviewMenuItem(m)}
-                                title="Bấm để xem ảnh lớn"
-                                className="group relative h-10 w-10 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1] transition hover:border-[#DC531F]"
-                              >
-                                <img
-                                  src={
-                                    m.imageUrl ||
-                                    'https://placehold.co/100x100/F3ECE1/231914?text=Food'
-                                  }
-                                  alt={m.name}
-                                  className="h-full w-full object-cover transition duration-200 group-hover:scale-110"
-                                />
-                                <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition group-hover:opacity-100">
-                                  <ZoomIn className="h-3.5 w-3.5 text-white" />
-                                </span>
-                              </button>
-                              <span>{m.name}</span>
-                            </div>
-                          </td>
-                          <td className="py-3 text-[#746358]">{m.category}</td>
-                          <td className="py-3 text-right font-bold tabular-nums">
-                            {editing ? (
-                              <div className="ml-auto w-32">
-                                <MoneyInput
-                                  value={priceVal}
-                                  onChange={setPriceVal}
-                                  suffix="đ"
-                                  className="border-[#DC531F] py-1 text-xs"
-                                />
-                              </div>
-                            ) : (
-                              formatVnd(m.price)
-                            )}
-                          </td>
-                          <td className="py-3 text-right font-bold tabular-nums text-[#5E4E45]">
-                            {editing ? (
-                              <div className="ml-auto w-32">
-                                <MoneyInput
-                                  value={cogsVal}
-                                  onChange={setCogsVal}
-                                  suffix="đ"
-                                  className="border-[#DC531F] py-1 text-xs"
-                                />
-                              </div>
-                            ) : (
-                              formatVnd(m.costCogs || 0)
-                            )}
-                          </td>
-                          <td className="py-3 text-right font-extrabold tabular-nums text-emerald-700">
-                            {formatVnd(profit)}
-                          </td>
-                          <td className="py-3 text-right tabular-nums">
-                            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-bold text-emerald-800">
-                              {margin}%
-                            </span>
-                          </td>
-                          <td className="py-3 text-right">
-                            {editing ? (
-                              <div className="inline-flex gap-1.5">
-                                <button
-                                  onClick={() => saveCogsItem(m.id)}
-                                  className="rounded-lg bg-[#DC531F] px-2.5 py-1 font-bold text-white"
-                                >
-                                  Lưu
-                                </button>
-                                <button
-                                  onClick={() => setCogsEditId(null)}
-                                  className="text-[#8A796E]"
-                                >
-                                  Hủy
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  onClick={() => {
-                                    setCogsEditId(m.id);
-                                    setCogsVal(Number(m.costCogs) || 0);
-                                    setPriceVal(Number(m.price) || 0);
-                                  }}
-                                  className="rounded-lg border border-[#E8DDD0] bg-[#FAF7F2] px-2.5 py-1 font-bold text-[#231914] hover:border-[#DC531F]"
-                                >
-                                  Sửa giá
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setEditingMenuItem(m);
-                                    setMenuModalOpen(true);
-                                  }}
-                                  className="rounded-lg bg-[#FCECE4] px-2.5 py-1 font-bold text-[#DC531F]"
-                                >
-                                  Chi tiết
-                                </button>
-                                <button
-                                  onClick={() => deleteMenuItem(m)}
-                                  title="Xóa món (Chỉ Admin)"
-                                  className="rounded-lg bg-rose-100 p-1.5 text-rose-700 hover:bg-rose-200"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <MenuManagementModule
+              token={session.token}
+              role="ADMIN"
+              menuItems={menuItems}
+              onRefresh={loadAll}
+              onFlash={flash}
+            />
           )}
 
           {/* ================= MODULE 3: TÀI KHOẢN & PHÂN QUYỀN RBAC ================= */}
@@ -1148,29 +964,6 @@ export default function AdminDashboardPage() {
             flash(msg);
             loadAll();
           }}
-        />
-      )}
-
-      {/* Modal Thêm / Sửa món cho Admin (đầy đủ COGS & Biên lãi %) */}
-      {menuModalOpen && (
-        <MenuItemFormModal
-          token={session.token}
-          showCogs={true}
-          existingCategories={Array.from(new Set(menuItems.map((m) => m.category)))}
-          initialItem={editingMenuItem}
-          onClose={() => setMenuModalOpen(false)}
-          onSaved={(msg) => {
-            flash(msg);
-            loadAll();
-          }}
-        />
-      )}
-
-      {/* Lightbox xem ảnh món lớn trong bảng thực đơn Admin */}
-      {previewMenuItem && (
-        <MenuImageLightbox
-          item={previewMenuItem}
-          onClose={() => setPreviewMenuItem(null)}
         />
       )}
 

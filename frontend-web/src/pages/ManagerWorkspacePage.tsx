@@ -34,7 +34,6 @@ import {
   UtensilsCrossed,
   Wine,
   X,
-  ZoomIn,
 } from 'lucide-react';
 import {
   apiFetch,
@@ -46,8 +45,7 @@ import {
   StoredSession,
 } from '@/lib/api';
 import VisualFloorPlan, { FloorTable } from '@/components/VisualFloorPlan';
-import MenuItemFormModal, { EditableMenuItem } from '@/components/MenuItemFormModal';
-import MenuImageLightbox, { PreviewMenuItem } from '@/components/MenuImageLightbox';
+import MenuManagementModule from '@/components/MenuManagementModule';
 import TableFormModal, { EditableTable } from '@/components/TableFormModal';
 import StaffOrderModal from '@/components/StaffOrderModal';
 import MoneyInput from '@/components/MoneyInput';
@@ -156,16 +154,6 @@ export default function ManagerWorkspacePage() {
   const [undoSeconds, setUndoSeconds] = useState(20);
   const [highValueThreshold, setHighValueThreshold] = useState(200000);
   const [staffVoidLimit, setStaffVoidLimit] = useState(50000);
-
-  // Sửa giá món inline, lọc tìm kiếm thực đơn & Modal Thêm/Sửa món
-  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
-  const [editingPriceVal, setEditingPriceVal] = useState<number>(0);
-  const [menuSearch, setMenuSearch] = useState('');
-  const [menuCategoryFilter, setMenuCategoryFilter] = useState('Tất cả');
-  const [menuStatusFilter, setMenuStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'OUT'>('ALL');
-  const [menuModalOpen, setMenuModalOpen] = useState(false);
-  const [editingMenuItem, setEditingMenuItem] = useState<EditableMenuItem | null>(null);
-  const [previewMenuItem, setPreviewMenuItem] = useState<PreviewMenuItem | null>(null);
 
   const [notice, setNotice] = useState<string | null>(null);
   const flashTimerRef = useRef<number | null>(null);
@@ -464,39 +452,6 @@ export default function ManagerWorkspacePage() {
     loadAll();
   };
 
-  // ===== ACTIONS: THỰC ĐƠN REALTIME =====
-  const toggleMenuAvailability = async (item: any) => {
-    await apiFetch(`/menu/${item.id}`, {
-      method: 'PATCH',
-      token: session.token,
-      body: JSON.stringify({ isAvailable: !item.isAvailable }),
-    });
-    flash(`Đã đổi trạng thái "${item.name}" thành ${!item.isAvailable ? 'Còn món' : 'Tạm hết'}!`);
-    loadAll();
-  };
-
-  const toggleMenuConfirm = async (item: any) => {
-    await apiFetch(`/menu/${item.id}`, {
-      method: 'PATCH',
-      token: session.token,
-      body: JSON.stringify({ requireConfirm: !item.requireConfirm }),
-    });
-    flash(`Đã cập nhật lọc ngầm cho "${item.name}".`);
-    loadAll();
-  };
-
-  const saveMenuPrice = async (id: string) => {
-    const val = Math.max(0, editingPriceVal || 0);
-    await apiFetch(`/menu/${id}`, {
-      method: 'PATCH',
-      token: session.token,
-      body: JSON.stringify({ price: val }),
-    });
-    setEditingPriceId(null);
-    flash('Đã cập nhật giá bán Realtime (chỉ áp dụng lượt gọi mới — Price Snapshot)!');
-    loadAll();
-  };
-
   const saveConfig = async () => {
     await apiFetch('/admin/config', {
       method: 'PATCH',
@@ -551,8 +506,8 @@ export default function ManagerWorkspacePage() {
     },
     {
       id: 'menu',
-      label: isManager ? 'Thực đơn & Hết món' : 'Thực đơn quán',
-      shortLabel: 'Menu',
+      label: isManager ? 'Quản lý Thực đơn' : 'Tra cứu Thực đơn',
+      shortLabel: 'Thực đơn',
       icon: UtensilsCrossed,
     },
     { id: 'staff', label: 'Quản lý Nhân sự', shortLabel: 'Nhân sự', icon: Users, managerOnly: true },
@@ -613,7 +568,7 @@ export default function ManagerWorkspacePage() {
             label: 'Không gian & Thực đơn',
             icon: UtensilsCrossed,
             items: [
-              { id: 'menu', label: 'Thực đơn & Hết món', icon: UtensilsCrossed },
+              { id: 'menu', label: 'Quản lý Thực đơn', icon: UtensilsCrossed },
               { id: 'zones', label: 'Khu vực & Không gian', icon: Images },
               { id: 'qr', label: 'In mã QR Bàn', icon: QrCode },
             ],
@@ -622,7 +577,7 @@ export default function ManagerWorkspacePage() {
       : [
           {
             id: 'grp-menu-readonly',
-            label: 'Thực đơn quán',
+            label: 'Tra cứu Thực đơn',
             icon: UtensilsCrossed,
             directItemId: 'menu',
           },
@@ -1675,312 +1630,22 @@ export default function ManagerWorkspacePage() {
             </div>
           )}
 
-          {/* ================= MODULE 3: THỰC ĐƠN & BÁO HẾT MÓN (TO RÕ, DỄ THAO TÁC) ================= */}
-          {activeModule === 'menu' && (() => {
-            const menuCategories = ['Tất cả', ...Array.from(new Set(menuItems.map((m) => m.category)))];
-            const q = menuSearch.trim().toLowerCase();
-            const filteredMenuItems = menuItems.filter((m) => {
-              if (menuCategoryFilter !== 'Tất cả' && m.category !== menuCategoryFilter) return false;
-              if (menuStatusFilter === 'AVAILABLE' && !m.isAvailable) return false;
-              if (menuStatusFilter === 'OUT' && m.isAvailable) return false;
-              if (q && !`${m.name} ${m.category} ${m.description || ''}`.toLowerCase().includes(q)) {
-                return false;
+          {/* ================= MODULE 3: QUẢN LÝ THỰC ĐƠN (ADMIN / MANAGER) & TRA CỨU THỰC ĐƠN (STAFF) ================= */}
+          {activeModule === 'menu' && (
+            <MenuManagementModule
+              token={session.token}
+              role={
+                session.user.role === 'ADMIN'
+                  ? 'ADMIN'
+                  : isManager
+                  ? 'MANAGER'
+                  : 'STAFF'
               }
-              return true;
-            });
-
-            return (
-              <div className="space-y-4">
-                {/* Thanh công cụ tìm kiếm, lọc & nút Thêm món mới gọn gàng */}
-                <div className="rounded-2xl border border-[#E8DDD0] bg-white p-4 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-1 flex-wrap items-center gap-2.5">
-                      <div className="relative w-full sm:w-72">
-                        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A796E]" />
-                        <input
-                          value={menuSearch}
-                          onChange={(e) => setMenuSearch(e.target.value)}
-                          placeholder={`Tìm trong ${menuItems.length} món...`}
-                          className="h-9 w-full rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] pl-9 pr-3 text-xs font-medium text-[#231914] outline-none transition focus:border-[#DC531F] focus:bg-white"
-                        />
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {([
-                          { id: 'ALL', label: `Tất cả (${menuItems.length})` },
-                          {
-                            id: 'AVAILABLE',
-                            label: `Đang bán (${menuItems.filter((x) => x.isAvailable).length})`,
-                          },
-                          {
-                            id: 'OUT',
-                            label: `Tạm hết (${menuItems.filter((x) => !x.isAvailable).length})`,
-                          },
-                        ] as const).map((st) => (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => setMenuStatusFilter(st.id)}
-                            className={`h-9 rounded-full px-3.5 text-xs font-bold transition ${
-                              menuStatusFilter === st.id
-                                ? 'bg-[#231914] text-white'
-                                : 'bg-[#FAF7F2] text-[#6B5B51] hover:bg-[#EFE6DA]'
-                            }`}
-                          >
-                            {st.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {isManager && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingMenuItem(null);
-                          setMenuModalOpen(true);
-                        }}
-                        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#DC531F] px-4 text-xs font-extrabold text-white shadow-sm shadow-[#DC531F]/25 transition hover:bg-[#B94114]"
-                      >
-                        <Plus className="h-4 w-4" /> Thêm món mới
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Hàng lọc Danh mục */}
-                  <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto border-t border-[#F3ECE1] pt-3">
-                    {menuCategories.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setMenuCategoryFilter(cat)}
-                        className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                          menuCategoryFilter === cat
-                            ? 'bg-[#DC531F] text-white'
-                            : 'bg-[#FAF7F2] text-[#6B5B51] hover:bg-[#EFE6DA]'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Danh sách món ăn dạng List thẳng hàng, dễ quản lý */}
-                <div className="overflow-hidden rounded-2xl border border-[#E8DDD0] bg-white shadow-sm">
-                  {filteredMenuItems.length === 0 ? (
-                    <div className="py-14 text-center text-sm text-[#8A796E]">
-                      Không có món nào khớp với bộ lọc hiện tại.
-                    </div>
-                  ) : (
-                    <>
-                      {/* Tiêu đề cột (Desktop) */}
-                      <div
-                        className={`hidden items-center gap-4 border-b border-[#EFE6DA] bg-[#FAF7F2] px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-[#8A796E] lg:grid ${
-                          isManager
-                            ? 'lg:grid-cols-[minmax(0,2.3fr)_minmax(0,1.1fr)_165px_125px_210px]'
-                            : 'lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1.2fr)_165px_135px]'
-                        }`}
-                      >
-                        <span>Món ăn / Đồ uống</span>
-                        <span>Danh mục</span>
-                        <span className="text-right">Giá bán</span>
-                        <span className="text-center">Trạng thái</span>
-                        {isManager && <span className="text-right">Thao tác</span>}
-                      </div>
-
-                      <div className="divide-y divide-[#F3ECE1]">
-                        {filteredMenuItems.map((m) => (
-                          <div
-                            key={m.id}
-                            className={`flex flex-col gap-3 px-4 py-3.5 transition lg:grid lg:items-center lg:gap-4 lg:px-5 ${
-                              isManager
-                                ? 'lg:grid-cols-[minmax(0,2.3fr)_minmax(0,1.1fr)_165px_125px_210px]'
-                                : 'lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1.2fr)_165px_135px]'
-                            } ${
-                              m.isAvailable
-                                ? 'hover:bg-[#FAF7F2]/60'
-                                : 'bg-rose-50/35 hover:bg-rose-50/60'
-                            }`}
-                          >
-                            {/* Cột 1: Ảnh (bấm phóng to) + Tên món + Mô tả ngắn */}
-                            <div className="flex min-w-0 items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() => setPreviewMenuItem(m)}
-                                title="Bấm để xem ảnh lớn"
-                                className="group relative h-12 w-12 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-[#EFE6DA] bg-[#F3ECE1] transition hover:border-[#DC531F]"
-                              >
-                                <img
-                                  src={
-                                    m.imageUrl ||
-                                    'https://placehold.co/100x100/F3ECE1/231914?text=Food'
-                                  }
-                                  alt={m.name}
-                                  className={`h-full w-full object-cover transition duration-200 group-hover:scale-110 ${
-                                    !m.isAvailable ? 'grayscale opacity-60' : ''
-                                  }`}
-                                />
-                                <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition group-hover:opacity-100">
-                                  <ZoomIn className="h-4 w-4 text-white" />
-                                </span>
-                              </button>
-                              <div className="min-w-0">
-                                <div className="truncate text-sm font-extrabold text-[#231914]">
-                                  {m.name}
-                                </div>
-                                {m.description && (
-                                  <div className="truncate text-xs text-[#8A796E]">
-                                    {m.description}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Cột 2: Danh mục */}
-                            <div className="flex items-center">
-                              <span className="inline-flex rounded-full bg-[#FAF7F2] px-2.5 py-1 text-[11px] font-bold text-[#5E4E45] ring-1 ring-[#E8DDD0]">
-                                {m.category}
-                              </span>
-                            </div>
-
-                            {/* Cột 3: Giá bán hoặc sửa giá inline */}
-                            <div className="flex items-center justify-between lg:justify-end">
-                              <span className="text-xs font-semibold text-[#8A796E] lg:hidden">
-                                Giá bán
-                              </span>
-                              {editingPriceId === m.id ? (
-                                <div className="flex items-center gap-1.5">
-                                  <div className="w-28">
-                                    <MoneyInput
-                                      value={editingPriceVal}
-                                      onChange={setEditingPriceVal}
-                                      suffix="đ"
-                                      className="border-2 border-[#DC531F] py-1 text-xs text-[#231914]"
-                                    />
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => saveMenuPrice(m.id)}
-                                    className="h-7 rounded-lg bg-[#DC531F] px-2.5 text-[11px] font-bold text-white hover:bg-[#B94114]"
-                                  >
-                                    Lưu
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingPriceId(null)}
-                                    className="h-7 rounded-lg border border-[#DFD4C5] bg-white px-2 text-[11px] font-semibold text-[#5E4E45]"
-                                  >
-                                    Hủy
-                                  </button>
-                                </div>
-                              ) : (
-                                <div className="text-right tabular-nums">
-                                  <span className="font-display text-sm font-extrabold text-[#DC531F]">
-                                    {formatVnd(m.price)}
-                                  </span>
-                                  <span className="ml-1 text-[11px] font-medium text-[#8A796E]">
-                                    /{m.unit || 'Phần'}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Cột 4: Công tắc Đang bán / Tạm hết (chỉ Manager/Admin được gạt; Staff chỉ xem) */}
-                            <div className="flex items-center justify-between lg:justify-center">
-                              <span className="text-xs font-semibold text-[#8A796E] lg:hidden">
-                                Trạng thái
-                              </span>
-                              {isManager ? (
-                                <button
-                                  type="button"
-                                  onClick={() => toggleMenuAvailability(m)}
-                                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
-                                    m.isAvailable
-                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                      : 'border-rose-200 bg-rose-100 text-rose-700 hover:bg-rose-200'
-                                  }`}
-                                >
-                                  <span
-                                    className={`relative inline-flex h-3.5 w-6 items-center rounded-full transition ${
-                                      m.isAvailable ? 'bg-emerald-500' : 'bg-rose-400'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white transition ${
-                                        m.isAvailable ? 'translate-x-3' : 'translate-x-0.5'
-                                      }`}
-                                    />
-                                  </span>
-                                  {m.isAvailable ? 'Đang bán' : 'Tạm hết'}
-                                </button>
-                              ) : (
-                                <span
-                                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                                    m.isAvailable
-                                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                                      : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
-                                  }`}
-                                >
-                                  <span
-                                    className={`h-2 w-2 rounded-full ${
-                                      m.isAvailable ? 'bg-emerald-500' : 'bg-rose-500'
-                                    }`}
-                                  />
-                                  {m.isAvailable ? 'Đang bán' : 'Tạm hết'}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Cột 5: Thao tác gọn */}
-                            {isManager && (
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleMenuConfirm(m)}
-                                  title="Bật/tắt lọc ngầm xác nhận trước khi gửi bếp"
-                                  className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition ${
-                                    m.requireConfirm
-                                      ? 'border-[#DC531F]/50 bg-[#FCECE4] text-[#DC531F]'
-                                      : 'border-[#E6DACD] bg-white text-[#6B5B51] hover:border-[#231914] hover:text-[#231914]'
-                                  }`}
-                                >
-                                  <ShieldAlert className="h-3 w-3" />
-                                  {m.requireConfirm ? 'Lọc: Bật' : 'Lọc: Tắt'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingPriceId(m.id);
-                                    setEditingPriceVal(Number(m.price) || 0);
-                                  }}
-                                  title="Sửa giá nhanh"
-                                  aria-label={`Sửa giá ${m.name}`}
-                                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E6DACD] bg-white text-[#5E4E45] transition hover:border-[#DC531F] hover:text-[#DC531F]"
-                                >
-                                  <Tag className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingMenuItem(m);
-                                    setMenuModalOpen(true);
-                                  }}
-                                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E6DACD] bg-white px-2.5 text-xs font-bold text-[#231914] transition hover:border-[#231914] hover:bg-[#231914] hover:text-white"
-                                >
-                                  <Pencil className="h-3 w-3" /> Sửa
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
+              menuItems={menuItems}
+              onRefresh={loadAll}
+              onFlash={flash}
+            />
+          )}
 
           {/* ================= MODULE 4A: QUẢN LÝ NHÂN SỰ DƯỚI QUYỀN (RIÊNG BIỆT) ================= */}
           {activeModule === 'staff' && isManager && (
@@ -2293,29 +1958,6 @@ export default function ManagerWorkspacePage() {
             flash(msg);
             loadAll();
           }}
-        />
-      )}
-
-      {/* Modal Thêm / Sửa món cho Manager (ẩn COGS nếu không phải Admin) */}
-      {menuModalOpen && (
-        <MenuItemFormModal
-          token={session.token}
-          showCogs={session.user.role === 'ADMIN'}
-          existingCategories={Array.from(new Set(menuItems.map((m) => m.category)))}
-          initialItem={editingMenuItem}
-          onClose={() => setMenuModalOpen(false)}
-          onSaved={(msg) => {
-            flash(msg);
-            loadAll();
-          }}
-        />
-      )}
-
-      {/* Lightbox xem ảnh món lớn trong danh sách thực đơn */}
-      {previewMenuItem && (
-        <MenuImageLightbox
-          item={previewMenuItem}
-          onClose={() => setPreviewMenuItem(null)}
         />
       )}
 

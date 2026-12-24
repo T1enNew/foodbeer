@@ -4,7 +4,7 @@ import '../core/api_client.dart';
 import '../core/local_notification_service.dart';
 import '../core/realtime_socket_service.dart';
 import '../widgets/manager_reservations_view.dart';
-import '../widgets/menu_image_lightbox.dart';
+import '../widgets/menu_manage_view.dart';
 import '../widgets/role_hub_widgets.dart';
 import '../widgets/web_chrome.dart';
 import 'notifications_screen.dart';
@@ -45,8 +45,6 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
   List<dynamic> _serverNotifications = [];
   bool _loading = true;
   String? _busyScheduleId;
-  String _menuSearch = '';
-  String _menuCategory = 'ALL';
   Timer? _poller;
   Timer? _rtDebounce;
   StreamSubscription<RealtimeEvent>? _rtSub;
@@ -296,7 +294,7 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
         'floor': ['Sơ đồ Bàn phục vụ', 'Mở bàn, Order hộ, Tạm tính & Thu tiền'],
         'reservations': ['Lịch đón khách đặt bàn', 'Check-in khách đến & xem món đặt trước'],
         'alerts': ['Xác nhận & Gọi hỗ trợ', 'Duyệt món giá cao & yêu cầu từ bàn'],
-        'menu': ['Thực đơn quán', 'Tra cứu giá bán & tình trạng món hiện tại (chỉ xem)'],
+        'menu': ['Tra cứu Thực đơn', 'Xem giá bán, hình ảnh & tình trạng món (chỉ xem)'],
         'shifts': ['Lịch ca của tôi', 'Ca trực được Quản lý phân công'],
       };
       final meta = titles[_activeModule] ?? ['Phục vụ', ''];
@@ -327,7 +325,14 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                   : _activeModule == 'alerts'
                       ? _buildAlertsTab(pendingConfirm)
                       : _activeModule == 'menu'
-                          ? _buildReadOnlyMenuTab()
+                          ? MenuManageView(
+                              api: widget.api,
+                              menuItems: _menu,
+                              isAdmin: false,
+                              readOnly: true,
+                              onRefresh: () => _refresh(),
+                              onSnack: _snack,
+                            )
                           : _buildMyShiftTab(),
           bottomNavigationBar: bottomNav,
         ),
@@ -873,229 +878,6 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                   ),
                 )),
         ],
-      ),
-    );
-  }
-
-  Widget _buildReadOnlyMenuTab() {
-    final categories = <String>{};
-    for (final raw in _menu) {
-      final cat = (raw['category'] ?? '').toString().trim();
-      if (cat.isNotEmpty) categories.add(cat);
-    }
-    final sortedCats = categories.toList()..sort();
-
-    final q = _menuSearch.trim().toLowerCase();
-    final filtered = _menu.where((raw) {
-      if (_menuCategory != 'ALL' && (raw['category'] ?? '').toString() != _menuCategory) {
-        return false;
-      }
-      if (q.isNotEmpty) {
-        final name = (raw['name'] ?? '').toString().toLowerCase();
-        final cat = (raw['category'] ?? '').toString().toLowerCase();
-        if (!name.contains(q) && !cat.contains(q)) return false;
-      }
-      return true;
-    }).toList();
-
-    return RefreshIndicator(
-      onRefresh: _refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
-        children: [
-          TextField(
-            onChanged: (v) => setState(() => _menuSearch = v),
-            decoration: const InputDecoration(
-              hintText: 'Tìm nhanh tên món ăn, bia, danh mục...',
-              prefixIcon: Icon(Icons.search_rounded, size: 20),
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                _menuCatChip('ALL', 'Tất cả (${_menu.length})'),
-                ...sortedCats.map((c) => Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: _menuCatChip(c, c),
-                    )),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (filtered.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: FoodBeerColors.border),
-              ),
-              child: const Text(
-                'Không tìm thấy món nào phù hợp.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: FoodBeerColors.muted, fontSize: 13.5),
-              ),
-            )
-          else
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: FoodBeerColors.border),
-              ),
-              child: Column(
-                children: [
-                  for (int i = 0; i < filtered.length; i++) ...[
-                    if (i > 0)
-                      const Divider(height: 1, color: FoodBeerColors.borderSoft),
-                    Builder(
-                      builder: (_) {
-                        final m = filtered[i] as Map<String, dynamic>;
-                        final avail = m['isAvailable'] != false;
-                        final imgUrl =
-                            ApiClient.resolveImageUrl(m['imageUrl']?.toString());
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 11),
-                          child: Row(
-                            children: [
-                              GestureDetector(
-                                onTap: () => showMenuImagePreview(context, m),
-                                child: Stack(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Container(
-                                        width: 52,
-                                        height: 52,
-                                        color: FoodBeerColors.cream,
-                                        child: imgUrl.isNotEmpty
-                                            ? Image.network(
-                                                imgUrl,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, __, ___) =>
-                                                    const Icon(
-                                                  Icons.restaurant_menu,
-                                                  size: 20,
-                                                  color: FoodBeerColors.subtle,
-                                                ),
-                                              )
-                                            : const Icon(
-                                                Icons.restaurant_menu,
-                                                size: 20,
-                                                color: FoodBeerColors.subtle,
-                                              ),
-                                      ),
-                                    ),
-                                    Positioned(
-                                      right: 3,
-                                      bottom: 3,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(2),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.52),
-                                          borderRadius:
-                                              BorderRadius.circular(5),
-                                        ),
-                                        child: const Icon(
-                                          Icons.zoom_in_rounded,
-                                          size: 11,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      (m['name'] ?? '').toString(),
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w800,
-                                        color: avail
-                                            ? FoodBeerColors.espresso
-                                            : FoodBeerColors.muted,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${m['category'] ?? 'Món ăn'} • ${formatVnd((m['price'] ?? 0) as num)} / ${m['unit'] ?? 'Phần'}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: FoodBeerColors.terracotta,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: avail
-                                      ? const Color(0xFFECFDF5)
-                                      : const Color(0xFFFFF1F2),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  avail ? 'Đang bán' : 'Tạm hết',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: avail
-                                        ? FoodBeerColors.emerald
-                                        : FoodBeerColors.rose,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _menuCatChip(String key, String label) {
-    final active = _menuCategory == key;
-    return InkWell(
-      borderRadius: BorderRadius.circular(99),
-      onTap: () => setState(() => _menuCategory = key),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? FoodBeerColors.espresso : Colors.white,
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(
-            color: active ? FoodBeerColors.espresso : FoodBeerColors.border,
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: active ? Colors.white : FoodBeerColors.espresso,
-          ),
-        ),
       ),
     );
   }

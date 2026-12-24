@@ -353,9 +353,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           label: 'Doanh thu',
         ),
         WebNavItem(
-          icon: Icons.inventory_2_outlined,
-          activeIcon: Icons.inventory_2_rounded,
-          label: 'COGS',
+          icon: Icons.restaurant_menu_outlined,
+          activeIcon: Icons.restaurant_menu_rounded,
+          label: 'Thực đơn',
         ),
         WebNavItem(
           icon: Icons.manage_accounts_outlined,
@@ -374,7 +374,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       final titles = <String, List<String>>{
         'finance': ['Báo cáo Doanh thu & Lợi nhuận', 'Thực thu, COGS & Top món sinh lời'],
         'report': ['Thống kê Ngày & Giao dịch', 'Doanh thu, món khách gọi & lịch sử thu'],
-        'cogs': ['Thực đơn & Giá vốn COGS', 'Thêm/sửa giá bán, giá vốn & xóa món'],
+        'cogs': ['Quản lý Thực đơn', 'Giá bán, giá vốn (COGS), biên lãi & xóa món'],
         'users': ['Tài khoản & Phân quyền RBAC', 'Tạo nhân sự mới, khóa/mở khóa quyền'],
         'system': ['VietQR & Nhật ký Kiểm toán', 'Ngân hàng nhận tiền & Audit Log bất biến'],
       };
@@ -641,8 +641,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                                 setState(() => _activeModule = 'finance'),
                           ),
                           RoleModuleCard(
-                            icon: Icons.inventory_2_rounded,
-                            title: 'COGS & Món',
+                            icon: Icons.restaurant_menu_rounded,
+                            title: 'Thực đơn',
                             accentColor: FoodBeerColors.terracotta,
                             iconBgColor: FoodBeerColors.terracottaSoft,
                             onTap: () => setState(() => _activeModule = 'cogs'),

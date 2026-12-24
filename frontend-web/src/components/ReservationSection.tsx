@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Eye,
@@ -64,8 +66,6 @@ const FALLBACK_ZONES: PublicZoneSpace[] = [
       'https://images.unsplash.com/photo-1544148103-0773bf10d330?auto=format&fit=crop&w=800&q=80',
   },
 ];
-
-const QUICK_TIMES = ['11:30', '17:30', '18:30', '19:30', '20:30'];
 
 function resolveMediaUrl(url?: string) {
   if (!url) return '';
@@ -213,8 +213,6 @@ export default function ReservationSection({
   const zoneList = zones && zones.length > 0 ? zones : FALLBACK_ZONES;
   const defaults = useMemo(() => defaultDateTimeInputs(), []);
   const todayIso = useMemo(() => isoDateWithOffset(0), []);
-  const tomorrowIso = useMemo(() => isoDateWithOffset(1), []);
-  const dayAfterIso = useMemo(() => isoDateWithOffset(2), []);
 
   const [mode, setMode] = useState<'STANDARD' | 'PRE_ORDER' | 'LOOKUP'>(initialMode);
 
@@ -232,10 +230,17 @@ export default function ReservationSection({
   const [time, setTime] = useState(defaults.time);
   const [note, setNote] = useState('');
 
-  const [dishCategory, setDishCategory] = useState('Tất cả');
+  const [dishCategory, setDishCategory] = useState('');
   const [dishSearch, setDishSearch] = useState('');
   const [selectedQty, setSelectedQty] = useState<Record<string, number>>({});
   const [agreePolicy, setAgreePolicy] = useState(true);
+  const dishListRef = useRef<HTMLDivElement | null>(null);
+  const dishSectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const dishTabBarRef = useRef<HTMLDivElement | null>(null);
+  const dishTabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const dishJumpLockRef = useRef<number>(0);
+  const [canScrollTabsLeft, setCanScrollTabsLeft] = useState(false);
+  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [payingDeposit, setPayingDeposit] = useState(false);
@@ -252,27 +257,104 @@ export default function ReservationSection({
   const isPreOrder = mode === 'PRE_ORDER';
   const modeIndex = mode === 'STANDARD' ? 0 : mode === 'PRE_ORDER' ? 1 : 2;
 
-  const categories = useMemo(
-    () => ['Tất cả', ...Array.from(new Set(menu.map((m) => m.category)))],
-    [menu],
-  );
+  const groupedMenu = useMemo(() => {
+    const q = dishSearch.trim().toLowerCase();
+    const map = new Map<string, PublicMenuItem[]>();
+    for (const m of menu) {
+      if (!m.isAvailable) continue;
+      if (q) {
+        const hay = `${m.name} ${m.description || ''} ${m.category}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      const key = m.category?.trim() || 'Món khác';
+      const arr = map.get(key) || [];
+      arr.push(m);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries());
+  }, [menu, dishSearch]);
 
-  const filteredMenu = useMemo(
-    () =>
-      menu.filter((m) => {
-        if (!m.isAvailable) return false;
-        if (dishCategory !== 'Tất cả' && m.category !== dishCategory) return false;
-        if (dishSearch.trim()) {
-          const q = dishSearch.trim().toLowerCase();
-          return (
-            m.name.toLowerCase().includes(q) ||
-            (m.description || '').toLowerCase().includes(q)
-          );
-        }
-        return true;
-      }),
-    [menu, dishCategory, dishSearch],
-  );
+  const activeDishCategory = useMemo(() => {
+    if (groupedMenu.some(([cat]) => cat === dishCategory)) return dishCategory;
+    return groupedMenu[0]?.[0] || '';
+  }, [groupedMenu, dishCategory]);
+
+  const updateTabBarArrows = useCallback(() => {
+    const bar = dishTabBarRef.current;
+    if (!bar) return;
+    setCanScrollTabsLeft(bar.scrollLeft > 4);
+    setCanScrollTabsRight(bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4);
+  }, []);
+
+  const scrollActiveTabIntoView = useCallback((cat: string) => {
+    const bar = dishTabBarRef.current;
+    const btn = dishTabBtnRefs.current[cat];
+    if (!bar || !btn) return;
+    const targetLeft = btn.offsetLeft - bar.clientWidth / 2 + btn.clientWidth / 2;
+    bar.scrollTo({
+      left: Math.max(0, Math.min(targetLeft, bar.scrollWidth - bar.clientWidth)),
+      behavior: 'smooth',
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isPreOrder) return;
+    const id = requestAnimationFrame(updateTabBarArrows);
+    window.addEventListener('resize', updateTabBarArrows);
+    return () => {
+      cancelAnimationFrame(id);
+      window.removeEventListener('resize', updateTabBarArrows);
+    };
+  }, [isPreOrder, groupedMenu.length, updateTabBarArrows]);
+
+  useEffect(() => {
+    if (isPreOrder && activeDishCategory) {
+      scrollActiveTabIntoView(activeDishCategory);
+    }
+  }, [isPreOrder, activeDishCategory, scrollActiveTabIntoView]);
+
+  const scrollTabBarBy = (delta: number) => {
+    const bar = dishTabBarRef.current;
+    if (!bar) return;
+    bar.scrollBy({ left: delta, behavior: 'smooth' });
+  };
+
+  const jumpToDishCategory = (cat: string) => {
+    setDishCategory(cat);
+    scrollActiveTabIntoView(cat);
+    dishJumpLockRef.current = Date.now() + 450;
+    const container = dishListRef.current;
+    const target = dishSectionRefs.current[cat];
+    if (!container || !target) return;
+    const top = Math.max(0, target.offsetTop - 12);
+    container.scrollTo({ top, behavior: 'smooth' });
+  };
+
+  const handleDishListScroll = () => {
+    if (Date.now() < dishJumpLockRef.current) return;
+    const container = dishListRef.current;
+    if (!container || groupedMenu.length === 0) return;
+
+    const atBottom =
+      container.scrollHeight - container.clientHeight > 24 &&
+      container.scrollTop + container.clientHeight >= container.scrollHeight - 20;
+    if (atBottom) {
+      const lastCat = groupedMenu[groupedMenu.length - 1][0];
+      if (lastCat !== dishCategory) setDishCategory(lastCat);
+      return;
+    }
+
+    let current = groupedMenu[0][0];
+    const scrollTop = container.scrollTop;
+    for (const [cat] of groupedMenu) {
+      const el = dishSectionRefs.current[cat];
+      if (!el) continue;
+      if (el.offsetTop - 36 <= scrollTop) {
+        current = cat;
+      }
+    }
+    if (current !== dishCategory) setDishCategory(current);
+  };
 
   const preOrderEntries = useMemo(
     () =>
@@ -803,47 +885,34 @@ export default function ReservationSection({
                 <span className="text-xs text-[#8A796E]">Mở cửa 10:00 – 23:30</span>
               </div>
 
-              {/* Chọn ngày nhanh + lịch ngày */}
-              <div className="grid gap-3 sm:grid-cols-12">
-                <div className="space-y-2 sm:col-span-7">
-                  <label className="text-xs font-medium text-[#6B5B51]">Ngày đến</label>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {[
-                      { label: 'Hôm nay', val: todayIso },
-                      { label: 'Ngày mai', val: tomorrowIso },
-                      { label: 'Ngày kia', val: dayAfterIso },
-                    ].map((d) => {
-                      const active = date === d.val;
-                      return (
-                        <button
-                          key={d.val}
-                          type="button"
-                          onClick={() => setDate(d.val)}
-                          className={`h-9 rounded-lg border px-3 text-xs font-semibold transition-all duration-150 ${
-                            active
-                              ? 'border-[#1C1613] bg-[#1C1613] text-white'
-                              : 'border-[#E5DBD0] bg-[#FAF7F2] text-[#4A3B33] hover:border-[#C7B9A8] hover:bg-white'
-                          }`}
-                        >
-                          {d.label}
-                        </button>
-                      );
-                    })}
-                    <input
-                      type="date"
-                      required
-                      min={todayIso}
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                      className="h-9 flex-1 min-w-[132px] rounded-lg border border-[#E5DBD0] bg-white px-2.5 text-xs font-medium text-[#1C1613] outline-none transition focus:border-[#1C1613]"
-                    />
-                  </div>
+              {/* 1 hàng duy nhất gọn sạch: Ngày đến | Giờ đến | Số khách */}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#6B5B51]">Ngày đến *</label>
+                  <input
+                    type="date"
+                    required
+                    min={todayIso}
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-[#E5DBD0] bg-[#FAF7F2] px-3 text-sm font-medium text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
+                  />
                 </div>
 
-                {/* Số khách */}
-                <div className="space-y-2 sm:col-span-5">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#6B5B51]">Giờ dự kiến *</label>
+                  <input
+                    type="time"
+                    required
+                    value={time}
+                    onChange={(e) => setTime(e.target.value)}
+                    className="h-10 w-full rounded-lg border border-[#E5DBD0] bg-[#FAF7F2] px-3 text-sm font-medium tabular-nums text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
                   <label className="text-xs font-medium text-[#6B5B51]">Số khách</label>
-                  <div className="flex h-9 items-center justify-between rounded-lg border border-[#E5DBD0] bg-[#FAF7F2] px-1.5">
+                  <div className="flex h-10 items-center justify-between rounded-lg border border-[#E5DBD0] bg-[#FAF7F2] px-1.5">
                     <button
                       type="button"
                       onClick={() => setGuestCount((v) => Math.max(1, v - 1))}
@@ -863,40 +932,6 @@ export default function ReservationSection({
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </div>
-              </div>
-
-              {/* Chọn khung giờ 1 chạm + giờ tùy chỉnh */}
-              <div className="space-y-2">
-                <label className="text-xs font-medium text-[#6B5B51]">Giờ dự kiến đến</label>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {QUICK_TIMES.map((slot) => {
-                    const active = time === slot;
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        onClick={() => setTime(slot)}
-                        className={`h-9 rounded-lg border px-3.5 text-xs font-semibold tabular-nums transition-all duration-150 ${
-                          active
-                            ? isPreOrder
-                              ? 'border-[#DC531F] bg-[#DC531F] text-white'
-                              : 'border-[#1C1613] bg-[#1C1613] text-white'
-                            : 'border-[#E5DBD0] bg-[#FAF7F2] text-[#4A3B33] hover:border-[#C7B9A8] hover:bg-white'
-                        }`}
-                      >
-                        {slot}
-                      </button>
-                    );
-                  })}
-                  <input
-                    type="time"
-                    required
-                    value={time}
-                    onChange={(e) => setTime(e.target.value)}
-                    aria-label="Chọn giờ tùy chỉnh"
-                    className="h-9 rounded-lg border border-[#E5DBD0] bg-white px-2.5 text-xs font-semibold tabular-nums text-[#1C1613] outline-none transition focus:border-[#1C1613]"
-                  />
                 </div>
               </div>
             </section>
@@ -1021,10 +1056,10 @@ export default function ReservationSection({
               </div>
             </section>
 
-            {/* MỤC 4 (CHỈ HIỆN KHI ĐẶT BÀN + CHỌN MÓN): CHỌN THỰC ĐƠN ĐẶT TRƯỚC */}
+            {/* MỤC 4 (CHỈ HIỆN KHI ĐẶT BÀN + CHỌN MÓN): KHUNG CHỌN MÓN LIỀN MẠCH CÓ GOM NHÓM & SCROLL-SPY */}
             {isPreOrder && (
-              <section className="animate-panel-in space-y-4 p-5 sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <section className="animate-panel-in space-y-3.5 p-5 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-display text-[15.5px] font-semibold text-[#1C1613]">
                       4. Chọn món bếp chuẩn bị trước
@@ -1034,130 +1069,236 @@ export default function ReservationSection({
                     </p>
                   </div>
 
-                  <div className="relative w-full sm:w-56">
+                  <div className="relative w-full sm:w-60">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9A897D]" />
                     <input
                       value={dishSearch}
                       onChange={(e) => setDishSearch(e.target.value)}
                       placeholder="Tìm món ăn, bia, lẩu..."
-                      className="h-9 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] pl-8 pr-3 text-xs text-[#1C1613] outline-none transition focus:border-[#DC531F] focus:bg-white"
+                      className="h-9 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] pl-8 pr-8 text-xs text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
                     />
-                  </div>
-                </div>
-
-                {/* Bộ lọc danh mục gọn */}
-                <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
-                  {categories.map((c) => {
-                    const active = dishCategory === c;
-                    return (
+                    {dishSearch && (
                       <button
-                        key={c}
                         type="button"
-                        onClick={() => setDishCategory(c)}
-                        className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all duration-150 ${
-                          active
-                            ? 'border-[#1C1613] bg-[#1C1613] text-white'
-                            : 'border-[#E6DDD1] bg-[#FAF7F2] text-[#5C4F46] hover:bg-white'
-                        }`}
+                        onClick={() => setDishSearch('')}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#9A897D] hover:text-[#1C1613]"
                       >
-                        {c}
+                        <X className="h-3.5 w-3.5" />
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
 
-                {/* Danh sách món 2 cột gọn sắc */}
-                {filteredMenu.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-[#E2D8CA] py-10 text-center text-xs text-[#8A796E]">
-                    Không tìm thấy món phù hợp với từ khóa của bạn.
-                  </div>
-                ) : (
-                  <div className="grid max-h-[420px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
-                    {filteredMenu.map((item) => {
-                      const q = selectedQty[item.id] || 0;
-                      const img = resolveMediaUrl(item.imageUrl);
-                      return (
-                        <div
-                          key={item.id}
-                          className={`flex items-center gap-3 rounded-xl border p-2.5 transition-all duration-150 ${
-                            q > 0
-                              ? 'border-[#DC531F] bg-[#FFFBF8]'
-                              : 'border-[#ECE3D8] bg-white hover:border-[#D3C5B4]'
-                          }`}
-                        >
+                {/* Khung chọn món liền khối: Thanh danh mục gắn liền phía trên + Danh sách gom nhóm bên dưới */}
+                <div className="overflow-hidden rounded-xl border border-[#E6DDD1] bg-[#FAF7F2]/70">
+                  {/* Thanh danh mục 1 hàng gọn sắc — có nút trượt trái/phải & tự căn giữa mục đang cuộn */}
+                  {groupedMenu.length > 0 && (
+                    <div className="relative border-b border-[#EAE2D7] bg-white">
+                      {canScrollTabsLeft && (
+                        <div className="pointer-events-none absolute bottom-0 left-0 top-0 z-10 flex items-center bg-gradient-to-r from-white via-white/95 to-transparent pl-2 pr-5">
                           <button
                             type="button"
-                            onClick={() => setPreviewDish(item)}
-                            title="Xem ảnh lớn"
-                            className="relative h-16 w-16 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-[#F3ECE1]"
+                            onClick={() => scrollTabBarBy(-200)}
+                            aria-label="Cuộn danh mục sang trái"
+                            className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-[#E5DBD0] bg-white text-[#1C1613] shadow-sm transition hover:border-[#1C1613]"
                           >
-                            <img
-                              src={img || 'https://placehold.co/160x160/F3ECE1/231914?text=FB'}
-                              alt={item.name}
-                              className="h-full w-full object-cover transition duration-200 hover:scale-105"
-                            />
-                            {q > 0 && (
-                              <span className="absolute right-1 top-1 rounded bg-[#DC531F] px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                                ×{q}
-                              </span>
-                            )}
+                            <ChevronLeft className="h-4 w-4" />
                           </button>
+                        </div>
+                      )}
 
-                          <div className="min-w-0 flex-1">
-                            <div className="line-clamp-1 text-[13px] font-semibold text-[#1C1613]">
-                              {item.name}
-                            </div>
-                            <div className="mt-0.5 text-xs font-semibold tabular-nums text-[#C84314]">
-                              {formatVnd(item.price)}
-                              <span className="font-normal text-[#9A897D]"> /{item.unit}</span>
-                            </div>
+                      <div
+                        ref={dishTabBarRef}
+                        onScroll={updateTabBarArrows}
+                        className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-3 py-2.5"
+                      >
+                        {groupedMenu.map(([cat, items]) => {
+                          const active = activeDishCategory === cat;
+                          const pickedCount = items.reduce(
+                            (acc, it) => acc + (selectedQty[it.id] || 0),
+                            0,
+                          );
+                          return (
+                            <button
+                              key={cat}
+                              ref={(el) => {
+                                dishTabBtnRefs.current[cat] = el;
+                              }}
+                              type="button"
+                              onClick={() => jumpToDishCategory(cat)}
+                              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+                                active
+                                  ? 'border-[#1C1613] bg-[#1C1613] text-white'
+                                  : 'border-[#E8DFD3] bg-[#FAF7F2] text-[#5C4F46] hover:border-[#CFC1AF] hover:bg-white hover:text-[#1C1613]'
+                              }`}
+                            >
+                              <span>{cat}</span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums ${
+                                  pickedCount > 0
+                                    ? 'bg-[#DC531F] text-white'
+                                    : active
+                                    ? 'bg-white/15 text-white'
+                                    : 'bg-white text-[#8A796E]'
+                                }`}
+                              >
+                                {pickedCount > 0 ? `${pickedCount}/${items.length}` : items.length}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                            <div className="mt-2 flex items-center justify-end">
-                              {q === 0 ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedQty((prev) => ({ ...prev, [item.id]: 1 }))
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#E6DDD1] bg-[#FAF7F2] px-2.5 py-1 text-[11.5px] font-semibold text-[#1C1613] transition hover:border-[#DC531F] hover:bg-[#DC531F] hover:text-white"
+                      {canScrollTabsRight && (
+                        <div className="pointer-events-none absolute bottom-0 right-0 top-0 z-10 flex items-center bg-gradient-to-l from-white via-white/95 to-transparent pl-5 pr-2">
+                          <button
+                            type="button"
+                            onClick={() => scrollTabBarBy(200)}
+                            aria-label="Cuộn danh mục sang phải"
+                            className="pointer-events-auto flex h-7 w-7 items-center justify-center rounded-md border border-[#E5DBD0] bg-white text-[#1C1613] shadow-sm transition hover:border-[#1C1613]"
+                          >
+                            <ChevronRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Danh sách món gom theo từng mục tổng thoáng rãi, đọc trọn tên món */}
+                  {groupedMenu.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-[#8A796E]">
+                      Không tìm thấy món phù hợp với từ khóa của bạn.
+                    </div>
+                  ) : (
+                    <div
+                      ref={dishListRef}
+                      onScroll={handleDishListScroll}
+                      className="relative max-h-[440px] space-y-5 overflow-y-auto p-3.5 sm:p-4"
+                    >
+                      {groupedMenu.map(([cat, items]) => (
+                        <div
+                          key={cat}
+                          ref={(el) => {
+                            dishSectionRefs.current[cat] = el;
+                          }}
+                        >
+                          {/* Tiêu đề mục tổng */}
+                          <div className="mb-2 flex items-center justify-between px-0.5">
+                            <div className="flex items-center gap-2">
+                              <span className="h-3.5 w-1 rounded-full bg-[#DC531F]" />
+                              <h3 className="text-[13px] font-bold text-[#1C1613]">{cat}</h3>
+                            </div>
+                            <span className="text-[11px] font-medium text-[#8A796E]">
+                              {items.length} món
+                            </span>
+                          </div>
+
+                          {/* Thẻ nhóm món sạch sẽ, ngăn dòng nhẹ nhàng, rộng rãi dễ đọc */}
+                          <div className="divide-y divide-[#F2EAE0] overflow-hidden rounded-xl border border-[#EAE2D7] bg-white">
+                            {items.map((item) => {
+                              const q = selectedQty[item.id] || 0;
+                              const img = resolveMediaUrl(item.imageUrl);
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`flex items-center gap-3.5 px-3.5 py-3 transition-colors duration-150 ${
+                                    q > 0 ? 'bg-[#FFFBF7]' : 'hover:bg-[#FDFBF8]'
+                                  }`}
                                 >
-                                  <Plus className="h-3 w-3" /> Thêm
-                                </button>
-                              ) : (
-                                <div className="inline-flex items-center gap-1 rounded-lg border border-[#DC531F]/35 bg-white p-0.5">
                                   <button
                                     type="button"
-                                    onClick={() =>
-                                      setSelectedQty((prev) => ({
-                                        ...prev,
-                                        [item.id]: Math.max(0, q - 1),
-                                      }))
-                                    }
-                                    className="flex h-6 w-6 items-center justify-center rounded-md text-[#1C1613] transition hover:bg-[#FAF7F2]"
+                                    onClick={() => setPreviewDish(item)}
+                                    title="Bấm để xem ảnh lớn"
+                                    className="relative h-14 w-14 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-[#F3ECE1] ring-1 ring-black/[0.04]"
                                   >
-                                    <Minus className="h-3 w-3" />
+                                    <img
+                                      src={
+                                        img ||
+                                        'https://placehold.co/160x160/F3ECE1/231914?text=FB'
+                                      }
+                                      alt={item.name}
+                                      className="h-full w-full object-cover transition duration-200 hover:scale-105"
+                                    />
+                                    {q > 0 && (
+                                      <span className="absolute right-1 top-1 rounded bg-[#DC531F] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white shadow">
+                                        ×{q}
+                                      </span>
+                                    )}
                                   </button>
-                                  <span className="min-w-[18px] text-center text-xs font-bold tabular-nums text-[#1C1613]">
-                                    {q}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedQty((prev) => ({ ...prev, [item.id]: q + 1 }))
-                                    }
-                                    className="flex h-6 w-6 items-center justify-center rounded-md bg-[#DC531F] text-white transition hover:bg-[#B94114]"
-                                  >
-                                    <Plus className="h-3 w-3" />
-                                  </button>
+
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[13.5px] font-semibold leading-snug text-[#1C1613]">
+                                      {item.name}
+                                    </div>
+                                    {item.description && (
+                                      <p className="mt-0.5 line-clamp-1 text-xs text-[#7A6A5F]">
+                                        {item.description}
+                                      </p>
+                                    )}
+                                    <div className="mt-1 text-[13px] font-semibold tabular-nums text-[#C84314]">
+                                      {formatVnd(item.price)}
+                                      <span className="font-normal text-[#9A897D]">
+                                        {' '}
+                                        / {item.unit}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  <div className="shrink-0">
+                                    {q === 0 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSelectedQty((prev) => ({
+                                            ...prev,
+                                            [item.id]: 1,
+                                          }))
+                                        }
+                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2D8CA] bg-white px-3 text-xs font-semibold text-[#1C1613] transition hover:border-[#DC531F] hover:bg-[#DC531F] hover:text-white"
+                                      >
+                                        <Plus className="h-3.5 w-3.5" /> Thêm
+                                      </button>
+                                    ) : (
+                                      <div className="inline-flex items-center gap-1 rounded-lg border border-[#DC531F]/40 bg-white p-0.5 shadow-sm">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedQty((prev) => ({
+                                              ...prev,
+                                              [item.id]: Math.max(0, q - 1),
+                                            }))
+                                          }
+                                          className="flex h-7 w-7 items-center justify-center rounded-md text-[#1C1613] transition hover:bg-[#FAF7F2]"
+                                        >
+                                          <Minus className="h-3.5 w-3.5" />
+                                        </button>
+                                        <span className="min-w-[22px] text-center text-xs font-bold tabular-nums text-[#1C1613]">
+                                          {q}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedQty((prev) => ({
+                                              ...prev,
+                                              [item.id]: q + 1,
+                                            }))
+                                          }
+                                          className="flex h-7 w-7 items-center justify-center rounded-md bg-[#DC531F] text-white transition hover:bg-[#B94114]"
+                                        >
+                                          <Plus className="h-3.5 w-3.5" />
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
-                              )}
-                            </div>
+                              );
+                            })}
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </section>
             )}
           </div>

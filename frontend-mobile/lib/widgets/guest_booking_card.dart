@@ -70,7 +70,7 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
 
   int _guests = 4;
   late String _zone;
-  int _dayOffset = 0; // 0: Hôm nay, 1: Ngày mai
+  late DateTime _selectedDate;
   String _timeSlot = '20:00';
   bool _agreePolicy = true;
 
@@ -89,13 +89,16 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     super.initState();
     _mode = widget.initialMode;
     _zone = widget.initialZone;
-    final target = DateTime.now().add(const Duration(hours: 3));
+    final now = DateTime.now();
+    final target = now.add(const Duration(hours: 3));
     if (target.hour >= 22 || target.hour < 10) {
-      _dayOffset = 1;
-      _timeSlot = '19:00';
+      final tmr = now.add(const Duration(days: 1));
+      _selectedDate = DateTime(tmr.year, tmr.month, tmr.day);
+      _timeSlot = '19:30';
     } else {
+      _selectedDate = DateTime(now.year, now.month, now.day);
       final hh = target.hour.toString().padLeft(2, '0');
-      _timeSlot = '$hh:00';
+      _timeSlot = '$hh:30';
     }
   }
 
@@ -158,11 +161,83 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
   }
 
   DateTime _buildReservedAt() {
-    final now = DateTime.now().add(Duration(days: _dayOffset));
     final parts = _timeSlot.split(':');
     final h = int.tryParse(parts[0]) ?? 19;
     final m = parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0;
-    return DateTime(now.year, now.month, now.day, h, m);
+    return DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      h,
+      m,
+    );
+  }
+
+  String _formatDateOnly(DateTime d) {
+    const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+    final wd = weekdays[d.weekday % 7];
+    final dd = d.day.toString().padLeft(2, '0');
+    final mo = d.month.toString().padLeft(2, '0');
+    return '$wd, $dd/$mo/${d.year}';
+  }
+
+  Future<void> _pickCalendarDate(Color accent) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isBefore(today) ? today : _selectedDate,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 90)),
+      helpText: 'Chọn ngày đến',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn ngày',
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                primary: accent,
+                onPrimary: Colors.white,
+                surface: Colors.white,
+                onSurface: const Color(0xFF1C1613),
+              ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => _selectedDate = picked);
+    }
+  }
+
+  Future<void> _pickClockTime(Color accent) async {
+    final parts = _timeSlot.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts[0]) ?? 19,
+      minute: parts.length > 1 ? (int.tryParse(parts[1]) ?? 0) : 0,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: 'Chọn giờ dự kiến đến',
+      cancelText: 'Hủy',
+      confirmText: 'Chọn giờ',
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: Theme.of(ctx).colorScheme.copyWith(
+                primary: accent,
+                onPrimary: Colors.white,
+                surface: Colors.white,
+                onSurface: const Color(0xFF1C1613),
+              ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      final hh = picked.hour.toString().padLeft(2, '0');
+      final mm = picked.minute.toString().padLeft(2, '0');
+      setState(() => _timeSlot = '$hh:$mm');
+    }
   }
 
   String _formatDateTime(String iso) {
@@ -503,17 +578,12 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     final isPreOrder = _mode == 1;
     final accent =
         isPreOrder ? FoodBeerColors.terracotta : const Color(0xFF1C1613);
-    final timeSlots = ['11:30', '17:30', '18:30', '19:30', '20:30', '21:30'];
     final zonesList = _resolvedZones;
     final currentZoneMeta = zonesList.firstWhere(
       (z) => z['name'] == _zone,
       orElse: () => zonesList.first,
     );
-    final dayLabel = _dayOffset == 0
-        ? 'Hôm nay'
-        : _dayOffset == 1
-            ? 'Ngày mai'
-            : 'Ngày kia';
+    final dayLabel = _formatDateOnly(_selectedDate);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -591,59 +661,88 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Chọn ngày nhanh
+                    // 1 hàng gọn đẹp: Chọn ngày (Calendar) | Chọn giờ (Time Picker)
                     Row(
                       children: [
-                        Expanded(child: _dayChip('Hôm nay', 0, accent)),
-                        const SizedBox(width: 8),
-                        Expanded(child: _dayChip('Ngày mai', 1, accent)),
-                        const SizedBox(width: 8),
-                        Expanded(child: _dayChip('Ngày kia', 2, accent)),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Khung giờ 1 chạm trượt ngang mượt
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: timeSlots.map((t) {
-                          final active = _timeSlot == t;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 7),
-                            child: GestureDetector(
-                              onTap: () => setState(() => _timeSlot = t),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOutCubic,
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 13, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: active ? accent : FoodBeerColors.cream,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color:
-                                        active ? accent : FoodBeerColors.border,
+                        Expanded(
+                          flex: 3,
+                          child: InkWell(
+                            onTap: () => _pickCalendarDate(accent),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              height: 44,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 11),
+                              decoration: BoxDecoration(
+                                color: FoodBeerColors.cream,
+                                borderRadius: BorderRadius.circular(10),
+                                border:
+                                    Border.all(color: FoodBeerColors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.calendar_month_outlined,
+                                      size: 17, color: accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      dayLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF1C1613),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                                child: Text(
-                                  t,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures()
-                                    ],
-                                    color: active
-                                        ? Colors.white
-                                        : const Color(0xFF1C1613),
-                                  ),
-                                ),
+                                ],
                               ),
                             ),
-                          );
-                        }).toList(),
-                      ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: InkWell(
+                            onTap: () => _pickClockTime(accent),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              height: 44,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 11),
+                              decoration: BoxDecoration(
+                                color: FoodBeerColors.cream,
+                                borderRadius: BorderRadius.circular(10),
+                                border:
+                                    Border.all(color: FoodBeerColors.border),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.schedule_rounded,
+                                      size: 17, color: accent),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      _timeSlot,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                        color: Color(0xFF1C1613),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1221,32 +1320,6 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
           size: 16,
           color:
               onTap != null ? const Color(0xFF1C1613) : FoodBeerColors.subtle,
-        ),
-      ),
-    );
-  }
-
-  Widget _dayChip(String label, int offset, Color accent) {
-    final active = _dayOffset == offset;
-    return GestureDetector(
-      onTap: () => setState(() => _dayOffset = offset),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: active ? accent : FoodBeerColors.cream,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: active ? accent : FoodBeerColors.border),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: active ? Colors.white : const Color(0xFF1C1613),
-          ),
         ),
       ),
     );

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Check, ChevronDown, ImagePlus, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
 import { apiFetch, formatVnd, uploadImageFile } from '@/lib/api';
 import MoneyInput from './MoneyInput';
 
@@ -34,12 +34,14 @@ const DEFAULT_CATEGORIES = [
   'Món Đặc Biệt',
 ];
 
+const QUICK_UNITS = ['Đĩa', 'Phần', 'Ly', 'Lon', 'Chai', 'Nồi', 'Mẹt'];
+
 const SAMPLE_IMAGES = [
-  { label: 'Nướng', url: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=500&q=80' },
-  { label: 'Hải sản', url: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=500&q=80' },
-  { label: 'Lẩu', url: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=500&q=80' },
-  { label: 'Bia', url: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=500&q=80' },
-  { label: 'Mồi', url: 'https://images.unsplash.com/photo-1576107232684-1279f390859f?w=500&q=80' },
+  { label: 'Nướng', url: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=600&q=80' },
+  { label: 'Hải sản', url: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=600&q=80' },
+  { label: 'Lẩu', url: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600&q=80' },
+  { label: 'Bia', url: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=600&q=80' },
+  { label: 'Mồi', url: 'https://images.unsplash.com/photo-1576107232684-1279f390859f?w=600&q=80' },
 ];
 
 export default function MenuItemFormModal({
@@ -65,6 +67,7 @@ export default function MenuItemFormModal({
   const [uploadingImg, setUploadingImg] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState('');
+
   const [catOpen, setCatOpen] = useState(false);
   const [catTyping, setCatTyping] = useState(false);
   const [catActiveIdx, setCatActiveIdx] = useState(-1);
@@ -87,11 +90,11 @@ export default function MenuItemFormModal({
   const handleFileUpload = async (file: File | undefined | null) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setError('Vui lòng chọn tập tin hình ảnh (JPG, PNG, WebP)');
+      setError('Vui lòng chọn tập tin hình ảnh (JPG, PNG, WebP).');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setError('Ảnh vượt quá 5MB, vui lòng chọn ảnh nhỏ hơn');
+      setError('Ảnh vượt quá 5MB, vui lòng chọn ảnh nhỏ hơn.');
       return;
     }
 
@@ -101,7 +104,7 @@ export default function MenuItemFormModal({
       const res = await uploadImageFile(file, token);
       setImageUrl(res.url);
     } catch (err: any) {
-      setError(err.message || 'Không tải được ảnh lên máy chủ');
+      setError(err.message || 'Không tải được ảnh lên máy chủ.');
     } finally {
       setUploadingImg(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -115,7 +118,6 @@ export default function MenuItemFormModal({
 
   const filteredCategories = useMemo(() => {
     const q = category.trim().toLowerCase();
-    // Khi vừa bấm mở dropdown (chưa gõ lọc), hiển thị toàn bộ danh mục để đổi nhanh
     if (!catTyping || !q) return categorySuggestions;
     return categorySuggestions.filter((c) => c.toLowerCase().includes(q));
   }, [category, catTyping, categorySuggestions]);
@@ -139,7 +141,11 @@ export default function MenuItemFormModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !category.trim()) {
-      setError('Vui lòng nhập tên món và danh mục');
+      setError('Vui lòng nhập tên món và danh mục.');
+      return;
+    }
+    if (priceNum <= 0) {
+      setError('Vui lòng nhập giá bán lớn hơn 0đ.');
       return;
     }
 
@@ -167,18 +173,18 @@ export default function MenuItemFormModal({
           token,
           body: JSON.stringify(payload),
         });
-        onSaved(`Đã cập nhật món "${name.trim()}" và đồng bộ Realtime!`);
+        onSaved(`Đã cập nhật món "${name.trim()}"!`);
       } else {
         await apiFetch('/menu', {
           method: 'POST',
           token,
           body: JSON.stringify(payload),
         });
-        onSaved(`Đã thêm món "${name.trim()}" vào thực đơn quán!`);
+        onSaved(`Đã thêm món "${name.trim()}" vào thực đơn!`);
       }
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Không lưu được món ăn');
+      setError(err.message || 'Không lưu được món ăn.');
     } finally {
       setSubmitting(false);
     }
@@ -187,44 +193,45 @@ export default function MenuItemFormModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#18120E]/55 backdrop-blur-md sm:items-center sm:p-4"
     >
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-[2rem] border border-[#E8DDD0] bg-[#FAF7F2] text-[#231914] shadow-2xl sm:rounded-[2rem]"
+        className="animate-panel-in flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-[#EAE2D7] bg-white text-[#1C1613] shadow-2xl sm:rounded-xl"
       >
-        {/* Header rộng thoáng */}
-        <div className="flex items-center justify-between border-b border-[#E8DDD0] bg-white px-6 py-4">
+        {/* Header tối giản sắc nét */}
+        <div className="flex items-center justify-between border-b border-[#EFE8DF] px-6 py-4">
           <div>
-            <h2 className="font-display text-xl font-bold leading-tight">
-              {isEdit ? 'Chỉnh sửa Món ăn / Đồ uống' : 'Thêm Món Mới vào Thực đơn'}
+            <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-[#1C1613]">
+              {isEdit ? 'Chỉnh sửa món' : 'Thêm món mới'}
             </h2>
-            <p className="mt-0.5 text-xs text-[#746358]">
+            <p className="mt-0.5 text-xs text-[#8A796E]">
               {showCogs
-                ? 'Quyền Admin • Đầy đủ Giá bán & Giá vốn (COGS)'
-                : 'Quyền Quản lý • Giá vốn COGS do Admin bổ sung'}
+                ? 'Thiết lập đầy đủ thông tin, giá bán và giá vốn (COGS).'
+                : 'Cập nhật nhanh tên món, ảnh, danh mục và trạng thái phục vụ.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[#E8DDD0] bg-[#FAF7F2] hover:border-[#DC531F]"
+            aria-label="Đóng"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[#FAF7F2] text-[#5C4F46] transition hover:bg-[#EFE7DC] hover:text-[#1C1613]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Body chia 2 cột chuẩn form: Trái (Ảnh 1:1) — Phải (Thông tin có tỷ lệ hợp lý) */}
+        {/* Body 2 cột thoáng sạch */}
         <div className="flex-1 space-y-5 overflow-y-auto p-6 text-sm">
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 font-medium text-rose-700">
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
               {error}
             </div>
           )}
 
-          <div className="grid gap-5 sm:grid-cols-12">
-            {/* CỘT TRÁI (4/12): Upload ảnh trực tiếp từ thiết bị (chọn file / kéo thả) */}
+          <div className="grid gap-6 sm:grid-cols-12">
+            {/* CỘT TRÁI (4/12): Khung ảnh kéo thả / tải từ máy */}
             <div className="space-y-2.5 sm:col-span-4">
               <input
                 ref={fileInputRef}
@@ -233,6 +240,8 @@ export default function MenuItemFormModal({
                 className="hidden"
                 onChange={(e) => handleFileUpload(e.target.files?.[0])}
               />
+
+              <label className="block text-xs font-medium text-[#6B5B51]">Hình ảnh món ăn</label>
 
               <div
                 onClick={() => !uploadingImg && fileInputRef.current?.click()}
@@ -246,33 +255,33 @@ export default function MenuItemFormModal({
                   setDragOver(false);
                   handleFileUpload(e.dataTransfer.files?.[0]);
                 }}
-                className={`group relative aspect-square w-full cursor-pointer overflow-hidden rounded-2xl border-2 border-dashed transition ${
+                className={`group relative aspect-[4/3] w-full cursor-pointer overflow-hidden rounded-xl border border-dashed transition sm:aspect-square ${
                   dragOver
-                    ? 'border-[#DC531F] bg-[#FCECE4]'
-                    : 'border-[#DFD4C5] bg-white hover:border-[#DC531F]'
+                    ? 'border-[#DC531F] bg-[#FCECE4]/50'
+                    : 'border-[#D9CEBF] bg-[#FAF7F2] hover:border-[#1C1613]'
                 }`}
               >
                 {uploadingImg ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 text-[#DC531F]">
-                    <Loader2 className="h-7 w-7 animate-spin" />
-                    <span className="text-xs font-bold">Đang tải ảnh lên...</span>
+                    <Loader2 className="h-6 w-6 animate-spin" />
+                    <span className="text-xs font-semibold">Đang tải ảnh lên...</span>
                   </div>
                 ) : imageUrl ? (
                   <>
                     <img src={imageUrl} alt="Preview" className="h-full w-full object-cover" />
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/45 opacity-0 transition group-hover:opacity-100">
                       <Upload className="h-5 w-5 text-white" />
-                      <span className="text-[11px] font-bold text-white">Bấm để đổi ảnh</span>
+                      <span className="text-xs font-semibold text-white">Bấm để đổi ảnh</span>
                     </div>
                   </>
                 ) : (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-[#746358]">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FCECE4] text-[#DC531F]">
-                      <Upload className="h-5 w-5" />
+                  <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-[#5C4F46] shadow-sm ring-1 ring-black/[0.04]">
+                      <ImagePlus className="h-5 w-5" />
                     </div>
-                    <div className="text-xs font-bold text-[#231914]">Tải ảnh từ thiết bị</div>
-                    <div className="text-[10px] leading-snug text-[#8A796E]">
-                      Bấm chọn ảnh / chụp ảnh hoặc kéo thả vào đây (tối đa 5MB)
+                    <div className="text-xs font-semibold text-[#1C1613]">Tải ảnh từ máy</div>
+                    <div className="text-[11px] leading-snug text-[#8A796E]">
+                      Chọn ảnh hoặc kéo thả (≤ 5MB)
                     </div>
                   </div>
                 )}
@@ -283,7 +292,7 @@ export default function MenuItemFormModal({
                   type="button"
                   disabled={uploadingImg}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#DFD4C5] bg-white py-2 text-[11px] font-bold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F] disabled:opacity-50"
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E2D8CA] bg-white text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613] disabled:opacity-50"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   {imageUrl ? 'Đổi ảnh' : 'Chọn ảnh'}
@@ -293,7 +302,7 @@ export default function MenuItemFormModal({
                     type="button"
                     onClick={() => setImageUrl('')}
                     title="Xóa ảnh"
-                    className="inline-flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-rose-700 hover:bg-rose-100"
+                    className="inline-flex h-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-rose-600 transition hover:bg-rose-600 hover:text-white"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -301,14 +310,14 @@ export default function MenuItemFormModal({
               </div>
 
               <div>
-                <div className="mb-1 text-[10px] font-medium text-[#8A796E]">Hoặc chọn nhanh mẫu:</div>
+                <div className="mb-1.5 text-[11px] font-medium text-[#8A796E]">Ảnh mẫu nhanh:</div>
                 <div className="flex flex-wrap gap-1">
                   {SAMPLE_IMAGES.map((img) => (
                     <button
                       key={img.label}
                       type="button"
                       onClick={() => setImageUrl(img.url)}
-                      className="rounded-full border border-[#E8DDD0] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5E4E45] hover:border-[#DC531F] hover:text-[#DC531F]"
+                      className="rounded-md border border-[#EAE2D7] bg-[#FAF7F2] px-2 py-0.5 text-[11px] font-medium text-[#5C4F46] transition hover:border-[#1C1613] hover:bg-white hover:text-[#1C1613]"
                     >
                       {img.label}
                     </button>
@@ -317,24 +326,26 @@ export default function MenuItemFormModal({
               </div>
             </div>
 
-            {/* CỘT PHẢI (8/12): Các trường nhập liệu chia đúng tỷ lệ độ dài */}
-            <div className="space-y-3.5 sm:col-span-8">
-              {/* Hàng 1: Tên món */}
+            {/* CỘT PHẢI (8/12): Thông tin món có phân cấp gọn gàng */}
+            <div className="space-y-4 sm:col-span-8">
+              {/* Tên món */}
               <div>
-                <label className="font-semibold text-[#5E4E45]">Tên món ăn / đồ uống *</label>
+                <label className="text-xs font-medium text-[#6B5B51]">
+                  Tên món ăn / đồ uống *
+                </label>
                 <input
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="VD: Bạch Tuộc Nướng Sa Tế, Bia Thủ Công IPA..."
-                  className="mt-1.5 w-full rounded-xl border border-[#DFD4C5] bg-white px-4 py-3 text-base font-semibold text-[#231914] outline-none focus:border-[#DC531F]"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] px-3.5 text-sm font-medium text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
                 />
               </div>
 
-              {/* Hàng 2: Danh mục (8/12) + Đơn vị tính ngắn gọn (4/12) */}
+              {/* Danh mục (Custom Combobox mượt) + Đơn vị */}
               <div className="grid grid-cols-12 gap-3">
-                <div ref={catBoxRef} className="relative col-span-8">
-                  <label className="font-semibold text-[#5E4E45]">Danh mục *</label>
+                <div ref={catBoxRef} className="relative col-span-7 sm:col-span-8">
+                  <label className="text-xs font-medium text-[#6B5B51]">Danh mục *</label>
                   <div className="relative mt-1.5">
                     <input
                       ref={catInputRef}
@@ -386,12 +397,12 @@ export default function MenuItemFormModal({
                           }
                         }
                       }}
-                      placeholder="Chọn hoặc gõ tên danh mục..."
+                      placeholder="Chọn hoặc gõ danh mục..."
                       autoComplete="off"
-                      className={`w-full rounded-xl border bg-white py-3 pl-4 pr-10 text-base text-[#231914] outline-none transition-all duration-150 ${
+                      className={`h-10 w-full rounded-lg border pl-3.5 pr-9 text-sm text-[#1C1613] outline-none transition-all duration-150 ${
                         catOpen
-                          ? 'border-[#DC531F] ring-4 ring-[#DC531F]/10'
-                          : 'border-[#DFD4C5] hover:border-[#C9BAAB] focus:border-[#DC531F]'
+                          ? 'border-[#1C1613] bg-white ring-2 ring-[#1C1613]/10'
+                          : 'border-[#E2D8CA] bg-[#FAF7F2] hover:border-[#C7B9A8] focus:border-[#1C1613] focus:bg-white'
                       }`}
                     />
                     <button
@@ -403,25 +414,25 @@ export default function MenuItemFormModal({
                         setCatOpen((v) => !v);
                         catInputRef.current?.focus();
                       }}
-                      className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-[#746358] transition hover:bg-[#FAF7F2] hover:text-[#231914]"
+                      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[#7A6A5F] transition hover:bg-[#EFE7DC] hover:text-[#1C1613]"
                     >
                       <ChevronDown
-                        className={`h-4 w-4 transition-transform duration-200 ease-out ${
-                          catOpen ? 'rotate-180 text-[#DC531F]' : ''
+                        className={`h-4 w-4 transition-transform duration-200 ${
+                          catOpen ? 'rotate-180 text-[#1C1613]' : ''
                         }`}
                       />
                     </button>
                   </div>
 
-                  {/* Custom Dropdown mượt mà đồng bộ màu FoodBeer */}
+                  {/* Dropdown mượt mà */}
                   <div
-                    className={`absolute left-0 right-0 top-full z-30 mt-1.5 origin-top overflow-hidden rounded-2xl border border-[#E6DDD0] bg-white shadow-xl shadow-[#231914]/10 transition-all duration-150 ease-out ${
+                    className={`absolute left-0 right-0 top-full z-30 mt-1 origin-top overflow-hidden rounded-xl border border-[#E5DBD0] bg-white shadow-lg shadow-[#18120E]/10 transition-all duration-150 ease-out ${
                       catOpen
                         ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
                         : 'pointer-events-none -translate-y-1 scale-[0.98] opacity-0'
                     }`}
                   >
-                    <div className="max-h-56 overflow-y-auto p-1.5">
+                    <div className="max-h-52 overflow-y-auto p-1">
                       {filteredCategories.map((c, idx) => {
                         const selected = c.toLowerCase() === category.trim().toLowerCase();
                         const highlighted = idx === catActiveIdx;
@@ -434,16 +445,16 @@ export default function MenuItemFormModal({
                               selectCategory(c);
                             }}
                             onMouseEnter={() => setCatActiveIdx(idx)}
-                            className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors duration-100 ${
+                            className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition-colors ${
                               selected
-                                ? 'bg-[#FCECE4] font-bold text-[#DC531F]'
+                                ? 'bg-[#FCECE4] font-semibold text-[#DC531F]'
                                 : highlighted
-                                ? 'bg-[#FAF7F2] font-semibold text-[#231914]'
-                                : 'font-medium text-[#231914] hover:bg-[#FAF7F2]'
+                                ? 'bg-[#FAF7F2] font-medium text-[#1C1613]'
+                                : 'font-medium text-[#3A2E28] hover:bg-[#FAF7F2]'
                             }`}
                           >
                             <span className="truncate">{c}</span>
-                            {selected && <Check className="h-4 w-4 shrink-0 text-[#DC531F]" />}
+                            {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#DC531F]" />}
                           </button>
                         );
                       })}
@@ -455,137 +466,181 @@ export default function MenuItemFormModal({
                             e.preventDefault();
                             selectCategory(category.trim());
                           }}
-                          className="mt-1 flex w-full items-center gap-2 rounded-xl border border-dashed border-[#DC531F]/40 bg-[#FFF8F3] px-3 py-2.5 text-left text-sm font-bold text-[#DC531F] transition hover:bg-[#FCECE4]"
+                          className="mt-1 flex w-full items-center gap-1.5 rounded-lg border border-dashed border-[#DC531F]/40 bg-[#FFF8F3] px-3 py-2 text-left text-xs font-semibold text-[#DC531F] transition hover:bg-[#FCECE4]"
                         >
-                          <Plus className="h-4 w-4 shrink-0" />
+                          <Plus className="h-3.5 w-3.5 shrink-0" />
                           <span className="truncate">
-                            Dùng danh mục mới &ldquo;{category.trim()}&rdquo;
+                            Tạo danh mục mới &ldquo;{category.trim()}&rdquo;
                           </span>
                         </button>
-                      )}
-
-                      {filteredCategories.length === 0 && !category.trim() && (
-                        <div className="px-3 py-4 text-center text-xs text-[#8A796E]">
-                          Nhập tên danh mục mới cho món này
-                        </div>
                       )}
                     </div>
                   </div>
                 </div>
 
-                <div className="col-span-4">
-                  <label className="font-semibold text-[#5E4E45]">Đơn vị</label>
+                <div className="col-span-5 sm:col-span-4">
+                  <label className="text-xs font-medium text-[#6B5B51]">Đơn vị</label>
                   <input
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    placeholder="Chai, Đĩa..."
-                    className="mt-1.5 w-full rounded-xl border border-[#DFD4C5] bg-white px-4 py-3 text-base text-[#231914] outline-none focus:border-[#DC531F]"
+                    placeholder="Đĩa, Ly..."
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] px-3 text-sm text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
                   />
                 </div>
               </div>
 
-              {/* Hàng 3: Giá bán (và Giá vốn COGS + Lãi gộp cho Admin) — bỏ hẳn phân khu */}
+              {/* Chọn nhanh đơn vị phổ biến */}
+              <div className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[11px] text-[#9A897D]">Đơn vị nhanh:</span>
+                {QUICK_UNITS.map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setUnit(u)}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+                      unit === u
+                        ? 'border-[#1C1613] bg-[#1C1613] text-white'
+                        : 'border-[#EAE2D7] bg-[#FAF7F2] text-[#6B5B51] hover:bg-white hover:text-[#1C1613]'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+
+              {/* Giá bán (+ Giá vốn COGS & Biên lãi % nếu là Admin) */}
               {!showCogs ? (
                 <div>
-                  <label className="font-semibold text-[#5E4E45]">Giá bán *</label>
+                  <label className="text-xs font-medium text-[#6B5B51]">Giá bán *</label>
                   <div className="mt-1.5">
                     <MoneyInput
                       required
                       value={price}
                       onChange={setPrice}
                       suffix="đ"
-                      className="py-2.5 text-base text-[#DC531F]"
+                      className="h-10 rounded-lg border-[#E2D8CA] bg-[#FAF7F2] text-sm text-[#C84314] focus:border-[#1C1613] focus:bg-white"
                     />
                   </div>
                 </div>
               ) : (
                 <div className="grid grid-cols-12 items-end gap-3">
-                  <div className="col-span-4">
-                    <label className="font-semibold text-[#5E4E45]">Giá bán *</label>
-                    <div className="mt-1">
+                  <div className="col-span-6 sm:col-span-4">
+                    <label className="text-xs font-medium text-[#6B5B51]">Giá bán *</label>
+                    <div className="mt-1.5">
                       <MoneyInput
                         required
                         value={price}
                         onChange={setPrice}
                         suffix="đ"
-                        className="py-2 text-sm text-[#DC531F]"
+                        className="h-10 rounded-lg border-[#E2D8CA] bg-[#FAF7F2] text-sm text-[#C84314] focus:border-[#1C1613] focus:bg-white"
                       />
                     </div>
                   </div>
-                  <div className="col-span-4">
-                    <label className="font-semibold text-[#5E4E45]">Giá vốn (COGS)</label>
-                    <div className="mt-1">
+                  <div className="col-span-6 sm:col-span-4">
+                    <label className="text-xs font-medium text-[#6B5B51]">Giá vốn (COGS)</label>
+                    <div className="mt-1.5">
                       <MoneyInput
                         value={costCogs}
                         onChange={setCostCogs}
                         suffix="đ"
-                        className="py-2 text-sm text-[#231914]"
+                        className="h-10 rounded-lg border-[#E2D8CA] bg-[#FAF7F2] text-sm text-[#1C1613] focus:border-[#1C1613] focus:bg-white"
                       />
                     </div>
                   </div>
-                  <div className="col-span-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-right tabular-nums">
-                    <div className="text-[11px] font-semibold text-emerald-800">
-                      Lãi: <b>{formatVnd(profit)}</b>
-                    </div>
-                    <div className="text-[11px] font-extrabold text-emerald-700">
-                      Biên {margin}%
-                    </div>
+                  <div className="col-span-12 flex h-10 items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 text-xs tabular-nums sm:col-span-4 sm:flex-col sm:items-end sm:justify-center">
+                    <span className="font-semibold text-emerald-800">
+                      Lãi {formatVnd(profit)}
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-700">Biên {margin}%</span>
                   </div>
                 </div>
               )}
 
               {/* Mô tả ngắn */}
               <div>
-                <label className="font-semibold text-[#5E4E45]">Mô tả ngắn</label>
+                <label className="text-xs font-medium text-[#6B5B51]">
+                  Mô tả ngắn <span className="text-[#9A897D]">(tùy chọn)</span>
+                </label>
                 <textarea
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="VD: Chai 330ml ướp lạnh sâu, phục vụ kèm ly đá..."
-                  className="mt-1.5 w-full resize-none rounded-xl border border-[#DFD4C5] bg-white px-4 py-2.5 text-sm text-[#231914] outline-none focus:border-[#DC531F]"
+                  className="mt-1.5 w-full resize-none rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] px-3.5 py-2.5 text-sm text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
                 />
               </div>
 
-              {/* 2 Tùy chọn vận hành nằm gọn 1 dòng */}
-              <div className="flex flex-wrap items-center gap-5 rounded-xl border border-[#EFE6DA] bg-white px-4 py-3 text-sm">
-                <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#231914]">
-                  <input
-                    type="checkbox"
-                    checked={isAvailable}
-                    onChange={(e) => setIsAvailable(e.target.checked)}
-                    className="h-4 w-4 accent-emerald-600"
-                  />
-                  Mở bán ngay
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#231914]">
-                  <input
-                    type="checkbox"
-                    checked={requireConfirm}
-                    onChange={(e) => setRequireConfirm(e.target.checked)}
-                    className="h-4 w-4 accent-[#DC531F]"
-                  />
-                  Lọc ngầm (NV xác nhận 1 chạm)
-                </label>
+              {/* 2 Công tắc iOS hiện đại thay checkbox thô */}
+              <div className="divide-y divide-[#F0E8DF] overflow-hidden rounded-xl border border-[#EAE2D7] bg-[#FAF7F2]/60">
+                <button
+                  type="button"
+                  onClick={() => setIsAvailable((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-white/60"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-[#1C1613]">Mở bán ngay</div>
+                    <div className="text-[11px] text-[#8A796E]">
+                      Hiển thị ngay trên thực đơn Web, App và QR tại bàn.
+                    </div>
+                  </div>
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                      isAvailable ? 'bg-emerald-500' : 'bg-[#D6CCC0]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                        isAvailable ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRequireConfirm((v) => !v)}
+                  className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition hover:bg-white/60"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-[#1C1613]">
+                      Bật Lọc ngầm (Xác nhận 1 chạm)
+                    </div>
+                    <div className="text-[11px] text-[#8A796E]">
+                      Khuyên dùng cho món giá cao — nhân viên duyệt trước khi chuyển bếp.
+                    </div>
+                  </div>
+                  <span
+                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                      requireConfirm ? 'bg-[#DC531F]' : 'bg-[#D6CCC0]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                        requireConfirm ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                      }`}
+                    />
+                  </span>
+                </button>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Sticky Footer luôn hiển thị rõ ràng, không bị khuất */}
-        <div className="pb-safe flex items-center justify-end gap-3 border-t border-[#E8DDD0] bg-white px-6 py-4">
+        {/* Footer gọn sắc */}
+        <div className="flex items-center justify-end gap-2.5 border-t border-[#EFE8DF] bg-[#FDFBF8] px-6 py-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-[#DFD4C5] bg-[#FAF7F2] px-6 py-3 text-sm font-bold text-[#5E4E45] hover:border-[#231914]"
+            className="h-9 rounded-lg border border-[#E2D8CA] bg-white px-4 text-xs font-semibold text-[#5C4F46] transition hover:border-[#1C1613] hover:text-[#1C1613]"
           >
             Hủy
           </button>
           <button
             type="submit"
-            disabled={submitting}
-            className="rounded-xl bg-[#DC531F] px-7 py-3 text-base font-bold text-white shadow-md shadow-[#DC531F]/20 hover:bg-[#B94114] disabled:opacity-60"
+            disabled={submitting || uploadingImg}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1C1613] px-5 text-xs font-semibold text-white transition hover:bg-[#DC531F] disabled:opacity-60"
           >
-            {submitting ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Thêm món mới'}
+            {submitting ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Thêm vào thực đơn'}
           </button>
         </div>
       </form>
