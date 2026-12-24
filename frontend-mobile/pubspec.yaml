@@ -16,6 +16,8 @@ dependencies:
   socket_io_client: ^3.0.2
   flutter_local_notifications: ^18.0.1
   mobile_scanner: ^7.5.1
+  flutter_secure_storage: ^9.2.4
+  local_auth: ^2.3.0
 
 dev_dependencies:
   flutter_test:

@@ -30,6 +30,8 @@
 	<string>FoodBeer cần quyền truy cập thư viện ảnh để tải ảnh khu vực và thực đơn.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>FoodBeer cần quyền camera để chụp ảnh không gian khu vực và món ăn.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>FoodBeer sử dụng Face ID để mở khóa nhanh tài khoản đã đăng nhập của bạn.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'core/api_client.dart';
 import 'core/local_notification_service.dart';
 import 'core/realtime_socket_service.dart';
+import 'core/session_storage_service.dart';
 import 'screens/admin_dashboard_screen.dart';
 import 'screens/guest_shell.dart';
 import 'screens/kds_printer_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/manager_workspace_screen.dart';
+import 'screens/quick_unlock_screen.dart';
 import 'screens/staff_workspace_screen.dart';
 
 Future<void> main() async {
@@ -90,6 +92,8 @@ class _RootScreenState extends State<RootScreen> {
   final ApiClient api = ApiClient();
   Map<String, dynamic>? currentUser;
   Map<String, dynamic>? currentCustomer;
+  SavedAppSession? _lockedSession;
+  bool _bootChecking = true;
   bool _showLogin = false;
   bool _loginStartRegister = false;
   int _guestInitialTab = 0;
@@ -101,6 +105,7 @@ class _RootScreenState extends State<RootScreen> {
     super.initState();
     api.onSessionRevoked = _handleStaffSessionRevoked;
     api.onCustomerSessionRevoked = _handleCustomerSessionRevoked;
+    _restoreSavedSession();
     _rtSub = RealtimeSocketService.instance.stream.listen((ev) {
       if (ev.event != 'session:revoked' || ev.payload is! Map) return;
       final p = ev.payload as Map;
@@ -139,12 +144,51 @@ class _RootScreenState extends State<RootScreen> {
     super.dispose();
   }
 
+  Future<void> _restoreSavedSession() async {
+    final saved = await SessionStorageService.instance.loadSession();
+    if (!mounted) return;
+    setState(() {
+      _lockedSession = saved;
+      _bootChecking = false;
+    });
+  }
+
+  void _persistStaffSession(String token, Map<String, dynamic> user, String? sid) {
+    SessionStorageService.instance.saveSession(
+      SavedAppSession(
+        accountType: 'STAFF',
+        token: token,
+        sessionId: sid,
+        identifier: (user['username'] ?? '').toString(),
+        displayName: (user['fullName'] ?? user['username'] ?? '').toString(),
+        roleOrTier: (user['role'] ?? 'STAFF').toString(),
+        profile: user,
+      ),
+    );
+  }
+
+  void _persistCustomerSession(String token, Map<String, dynamic> customer, String? sid) {
+    SessionStorageService.instance.saveSession(
+      SavedAppSession(
+        accountType: 'CUSTOMER',
+        token: token,
+        sessionId: sid,
+        identifier: (customer['phone'] ?? '').toString(),
+        displayName: (customer['fullName'] ?? customer['phone'] ?? '').toString(),
+        roleOrTier: (customer['tier'] ?? 'MEMBER').toString(),
+        profile: customer,
+      ),
+    );
+  }
+
   void _handleStaffSessionRevoked(String reason) {
     if (!mounted || currentUser == null) return;
+    SessionStorageService.instance.clearSession();
     setState(() {
       api.token = null;
       api.sessionId = null;
       currentUser = null;
+      _lockedSession = null;
       _showLogin = true;
       _loginStartRegister = false;
       _kickedNotice = reason;
@@ -160,10 +204,12 @@ class _RootScreenState extends State<RootScreen> {
 
   void _handleCustomerSessionRevoked(String reason) {
     if (!mounted || currentCustomer == null) return;
+    SessionStorageService.instance.clearSession();
     setState(() {
       api.customerToken = null;
       api.customerSessionId = null;
       currentCustomer = null;
+      _lockedSession = null;
       _showLogin = true;
       _loginStartRegister = false;
       _kickedNotice = reason;
@@ -178,18 +224,24 @@ class _RootScreenState extends State<RootScreen> {
   }
 
   void _onLoggedIn(String token, Map<String, dynamic> user) {
+    final copy = Map<String, dynamic>.from(user);
+    _persistStaffSession(token, copy, api.sessionId);
     setState(() {
       api.token = token;
-      currentUser = Map<String, dynamic>.from(user);
+      currentUser = copy;
+      _lockedSession = null;
       _showLogin = false;
       _kickedNotice = null;
     });
   }
 
   void _onCustomerLoggedIn(String token, Map<String, dynamic> customer) {
+    final copy = Map<String, dynamic>.from(customer);
+    _persistCustomerSession(token, copy, api.customerSessionId);
     setState(() {
       api.customerToken = token;
-      currentCustomer = Map<String, dynamic>.from(customer);
+      currentCustomer = copy;
+      _lockedSession = null;
       _guestInitialTab = 4; // Mở thẳng tab Hội viên sau khi đăng nhập khách hàng
       _showLogin = false;
       _kickedNotice = null;
@@ -197,8 +249,12 @@ class _RootScreenState extends State<RootScreen> {
   }
 
   void _onUserUpdated(Map<String, dynamic> updatedUser) {
+    final merged = {...?currentUser, ...updatedUser};
+    if (api.token != null) {
+      _persistStaffSession(api.token!, merged, api.sessionId);
+    }
     setState(() {
-      currentUser = {...?currentUser, ...updatedUser};
+      currentUser = merged;
     });
   }
 
@@ -206,10 +262,12 @@ class _RootScreenState extends State<RootScreen> {
     if (api.token != null) {
       api.post('/auth/logout').catchError((_) {});
     }
+    SessionStorageService.instance.clearSession();
     setState(() {
       api.token = null;
       api.sessionId = null;
       currentUser = null;
+      _lockedSession = null;
       _showLogin = false;
       _kickedNotice = null;
     });
@@ -217,6 +275,46 @@ class _RootScreenState extends State<RootScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_bootChecking) {
+      return const Scaffold(
+        backgroundColor: FoodBeerColors.cream,
+        body: Center(
+          child: CircularProgressIndicator(color: FoodBeerColors.terracotta),
+        ),
+      );
+    }
+
+    // Màn hình mở khóa nhanh (Face ID / Vân tay / Mật khẩu) khi mở lại App đã lưu đăng nhập
+    if (_lockedSession != null && currentUser == null && currentCustomer == null && !_showLogin) {
+      return QuickUnlockScreen(
+        api: api,
+        savedSession: _lockedSession!,
+        onUnlockedStaff: (token, user, sid) {
+          api.sessionId = sid;
+          _onLoggedIn(token, user);
+        },
+        onUnlockedCustomer: (token, cust, sid) {
+          api.customerSessionId = sid;
+          _onCustomerLoggedIn(token, cust);
+        },
+        onSwitchAccount: () {
+          SessionStorageService.instance.clearSession();
+          setState(() {
+            _lockedSession = null;
+            _showLogin = true;
+            _loginStartRegister = false;
+          });
+        },
+        onContinueAsGuest: () {
+          setState(() {
+            _lockedSession = null;
+            _showLogin = false;
+            _guestInitialTab = 0;
+          });
+        },
+      );
+    }
+
     // Phân tuyến rạch ròi 1 Role = 1 UI riêng biệt (đồng bộ Web RBAC)
     if (currentUser != null) {
       final role = (currentUser!['role'] ?? 'STAFF').toString();
@@ -270,7 +368,12 @@ class _RootScreenState extends State<RootScreen> {
       api: api,
       customer: currentCustomer,
       initialTabIndex: _guestInitialTab,
-      onCustomerChanged: (cust) => setState(() => currentCustomer = cust),
+      onCustomerChanged: (cust) {
+        if (cust != null && api.customerToken != null) {
+          _persistCustomerSession(api.customerToken!, cust, api.customerSessionId);
+        }
+        setState(() => currentCustomer = cust);
+      },
       onOpenInternalLogin: ({bool register = false}) => setState(() {
         _showLogin = true;
         _loginStartRegister = register;

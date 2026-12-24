@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/api_client.dart';
+import '../core/session_storage_service.dart';
 
 /// Màn hình Hội viên & Tích điểm dành cho Khách hàng (tùy chọn đăng nhập bằng SĐT):
 /// - Đăng nhập / Đăng ký mới (+10 điểm chào mừng), áp dụng cơ chế 1 App duy nhất (tự đá phiên App cũ)
@@ -101,10 +102,43 @@ class _GuestMemberViewState extends State<GuestMemberView> {
     }
   }
 
+  Future<void> _confirmLogout() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Text(
+          'Đăng xuất tài khoản?',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'Bạn có chắc muốn đăng xuất khỏi tài khoản Hội viên trên thiết bị này?',
+          style: TextStyle(fontSize: 13.5, color: FoodBeerColors.muted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Ở lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: FoodBeerColors.rose,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+            ),
+            child: const Text('Đăng xuất'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) _logout();
+  }
+
   void _logout() {
     if (widget.api.customerToken != null) {
       widget.api.post('/customers/logout', null, true).catchError((_) {});
     }
+    SessionStorageService.instance.clearSession();
     widget.api.customerToken = null;
     widget.api.customerSessionId = null;
     widget.onCustomerChanged(null);
@@ -190,24 +224,13 @@ class _GuestMemberViewState extends State<GuestMemberView> {
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: _logout,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(7),
-                        ),
-                        child: const Row(
-                          children: [
-                            Icon(Icons.logout_rounded, size: 13, color: Colors.white70),
-                            SizedBox(width: 4),
-                            Text(
-                              'Đăng xuất',
-                              style: TextStyle(fontSize: 11, color: Colors.white70),
-                            ),
-                          ],
-                        ),
+                    const Text(
+                      'FOODBEER CLUB',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.1,
+                        color: Colors.white54,
                       ),
                     ),
                   ],
@@ -599,6 +622,30 @@ class _GuestMemberViewState extends State<GuestMemberView> {
                 );
               }),
           ],
+
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 46,
+            child: OutlinedButton.icon(
+              onPressed: _confirmLogout,
+              icon: const Icon(Icons.logout_rounded, size: 18, color: FoodBeerColors.rose),
+              label: const Text(
+                'Đăng xuất tài khoản',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: FoodBeerColors.rose,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: Colors.white,
+                side: const BorderSide(color: Color(0xFFFECDD3)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );

@@ -243,10 +243,10 @@ export default function MemberPage() {
                 type="button"
                 onClick={handleLogout}
                 title="Đăng xuất thành viên"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E2D8CA] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C4F46] transition hover:border-rose-300 hover:text-rose-600"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-600 hover:text-white"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Đăng xuất</span>
+                <span>Đăng xuất</span>
               </button>
             )}
           </div>
