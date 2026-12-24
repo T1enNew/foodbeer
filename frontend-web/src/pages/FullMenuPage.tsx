@@ -29,7 +29,6 @@ export default function FullMenuPage() {
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [sortBy, setSortBy] = useState<'default' | 'price-asc' | 'price-desc'>('default');
   const [catOpen, setCatOpen] = useState(true);
   const [previewId, setPreviewId] = useState<string | null>(null);
 
@@ -72,7 +71,7 @@ export default function FullMenuPage() {
 
   const filteredMenu = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = menu.filter((m) => {
+    return menu.filter((m) => {
       if (selectedCategory !== 'Tất cả' && m.category !== selectedCategory) return false;
       if (q) {
         const hay = `${m.name} ${m.description || ''} ${m.category}`.toLowerCase();
@@ -80,14 +79,7 @@ export default function FullMenuPage() {
       }
       return true;
     });
-
-    if (sortBy === 'price-asc') {
-      list = [...list].sort((a, b) => a.price - b.price);
-    } else if (sortBy === 'price-desc') {
-      list = [...list].sort((a, b) => b.price - a.price);
-    }
-    return list;
-  }, [menu, search, selectedCategory, sortBy]);
+  }, [menu, search, selectedCategory]);
 
   const previewItem = useMemo(
     () => (previewId ? filteredMenu.find((m) => m.id === previewId) ?? null : null),
@@ -239,8 +231,8 @@ export default function FullMenuPage() {
             )}
           </div>
 
-          {/* Tìm kiếm & Lọc phụ gọn gàng bên dưới */}
-          <div className="mt-6 space-y-3 border-t border-[#E8DDD0] pt-5">
+          {/* Tìm nhanh món gọn gàng bên dưới */}
+          <div className="mt-6 border-t border-[#E8DDD0] pt-5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8A796E]" />
               <input
@@ -259,16 +251,6 @@ export default function FullMenuPage() {
                 </button>
               )}
             </div>
-
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="h-9 w-full rounded-xl border border-[#E6DACD] bg-white px-3 text-xs font-semibold text-[#231914] outline-none focus:border-[#DC531F]"
-            >
-              <option value="default">Sắp xếp: Mặc định</option>
-              <option value="price-asc">Giá: Thấp → Cao</option>
-              <option value="price-desc">Giá: Cao → Thấp</option>
-            </select>
           </div>
         </aside>
 
