@@ -72,6 +72,7 @@ export class TablesService {
       const activeOrder = activeSession?.orders[0] ?? null;
       const allItems = activeOrder?.batches.flatMap((b) => b.items) ?? [];
       const pendingConfirmCount = allItems.filter((i) => i.status === 'AWAIT_STAFF_CONFIRM').length;
+      const readyCount = allItems.filter((i) => i.status === 'READY').length;
       const unservedCount = allItems.filter((i) =>
         ['SENT_TO_KITCHEN', 'PREPARING', 'READY'].includes(i.status),
       ).length;
@@ -110,6 +111,7 @@ export class TablesService {
             }
           : null,
         pendingConfirmCount,
+        readyCount,
         unservedCount,
         quickRequests: t.quickRequests,
         heldReservation: t.reservations[0] ?? null,

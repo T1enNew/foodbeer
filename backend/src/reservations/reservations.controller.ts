@@ -160,11 +160,11 @@ export class ReservationsController {
     return this.reservationsService.cancelByGuest(code, dto?.reason);
   }
 
-  // Internal — Quản lý / Nhân viên xem danh sách đặt bàn
+  // Internal — Quản lý / Admin xem danh sách đặt bàn
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   listAll() {
     return this.reservationsService.listAll();
   }
@@ -204,7 +204,7 @@ export class ReservationsController {
   @Post(':id/check-in')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @Roles(Role.ADMIN, Role.MANAGER, Role.STAFF)
+  @Roles(Role.ADMIN, Role.MANAGER)
   checkIn(
     @Param('id') id: string,
     @Body() dto: CheckInReservationDto,

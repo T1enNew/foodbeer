@@ -25,6 +25,8 @@ export interface FloorTable {
   guestCount: number;
   openedAt?: string | null;
   pendingConfirmCount: number;
+  readyCount?: number;
+  unservedCount?: number;
   quickRequests?: Array<{ id: string; type: string }>;
   heldReservation?: {
     id: string;
@@ -659,6 +661,11 @@ export default function VisualFloorPlan({
                                   <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
                                     <BellRing className="h-2.5 w-2.5" />
                                     {alertCount}
+                                  </span>
+                                )}
+                                {(t.readyCount || 0) > 0 && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                                    Bưng {t.readyCount}
                                   </span>
                                 )}
                                 {showQrAction && (

@@ -6,8 +6,9 @@ import '../widgets/table_widgets.dart';
 
 int _tablePriority(Map<String, dynamic> t) {
   final pending = (t['pendingConfirmCount'] ?? 0) as int;
+  final ready = (t['readyCount'] ?? 0) as int;
   final reqs = (t['quickRequests'] as List? ?? []).length;
-  if (pending + reqs > 0) return 0;
+  if (pending + reqs + ready > 0) return 0;
   final st = (t['status'] ?? 'EMPTY').toString();
   if (st == 'WAITING_PAYMENT') return 1;
   if (st == 'OCCUPIED') return 2;

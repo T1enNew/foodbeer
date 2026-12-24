@@ -9,6 +9,7 @@ import LoginPage from './pages/LoginPage';
 import CustomerQrPage from './pages/CustomerQrPage';
 import QrScanPage from './pages/QrScanPage';
 import KdsPrinterPage from './pages/KdsPrinterPage';
+import StaffWorkspacePage from './pages/StaffWorkspacePage';
 import ManagerWorkspacePage from './pages/ManagerWorkspacePage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import ProfilePage from './pages/ProfilePage';
@@ -23,7 +24,7 @@ import {
   subscribeCrossTabClaims,
 } from './lib/api';
 
-const INTERNAL_ROUTES = ['/admin', '/manager', '/kds', '/profile'];
+const INTERNAL_ROUTES = ['/admin', '/manager', '/staff', '/kds', '/profile'];
 
 function GlobalSessionGuard() {
   const navigate = useNavigate();
@@ -144,6 +145,7 @@ export default function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/menu/:qrToken" element={<CustomerQrPage />} />
         <Route path="/kds" element={<KdsPrinterPage />} />
+        <Route path="/staff" element={<StaffWorkspacePage />} />
         <Route path="/manager" element={<ManagerWorkspacePage />} />
         <Route path="/admin" element={<AdminDashboardPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

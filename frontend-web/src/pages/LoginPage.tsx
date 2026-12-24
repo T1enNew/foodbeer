@@ -13,6 +13,7 @@ import {
 export function routeForRole(role: StoredSession['user']['role']) {
   if (role === 'ADMIN') return '/admin';
   if (role === 'KDS') return '/kds';
+  if (role === 'STAFF') return '/staff';
   return '/manager';
 }
 

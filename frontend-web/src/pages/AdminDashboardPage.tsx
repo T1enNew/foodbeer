@@ -162,8 +162,11 @@ export default function AdminDashboardPage() {
 
   // Bảo vệ chặt: chỉ ADMIN vào /admin; các role khác tự chuyển đúng trang của mình
   if (!session) return <Navigate to="/login" replace />;
-  if (session.user.role === 'MANAGER' || session.user.role === 'STAFF') {
+  if (session.user.role === 'MANAGER') {
     return <Navigate to="/manager" replace />;
+  }
+  if (session.user.role === 'STAFF') {
+    return <Navigate to="/staff" replace />;
   }
   if (session.user.role === 'KDS') {
     return <Navigate to="/kds" replace />;

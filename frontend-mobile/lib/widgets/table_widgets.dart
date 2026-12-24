@@ -292,6 +292,7 @@ class CompactTableTile extends StatelessWidget {
     final order = table['activeOrder'] as Map<String, dynamic>?;
     final total = (order?['total'] ?? 0) as num;
     final pendingConfirm = (table['pendingConfirmCount'] ?? 0) as int;
+    final readyCount = (table['readyCount'] ?? 0) as int;
     final quickReqCount = (table['quickRequests'] as List? ?? []).length;
     final alertCount = pendingConfirm + quickReqCount;
 
@@ -498,24 +499,26 @@ class CompactTableTile extends StatelessWidget {
               ),
             ),
 
-            // Badge cảnh báo góc trên phải
-            if (alertCount > 0)
+            // Badge cảnh báo góc trên phải (ưu tiên đỏ khách gọi / cam bưng món)
+            if (alertCount > 0 || readyCount > 0)
               Positioned(
                 right: -4,
                 top: -4,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
                   decoration: BoxDecoration(
-                    color: FoodBeerColors.terracotta,
+                    color: alertCount > 0
+                        ? FoodBeerColors.rose
+                        : const Color(0xFFD97706),
                     borderRadius: BorderRadius.circular(99),
                     border: Border.all(color: Colors.white, width: 1.5),
                   ),
                   child: Text(
-                    '$alertCount',
+                    alertCount > 0 ? '$alertCount' : 'Bưng $readyCount',
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),

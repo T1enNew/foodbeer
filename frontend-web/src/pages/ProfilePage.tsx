@@ -49,9 +49,10 @@ const ROLE_META: Record<string, { label: string; workspaceLabel: string; perms: 
     label: 'Nhân viên phục vụ',
     workspaceLabel: 'Không gian Phục vụ',
     perms: [
-      'Mở / đóng phiên bàn & kích hoạt mã QR tại bàn',
-      'Order hộ thẳng bếp & xác nhận 1 chạm món giá cao (Lọc ngầm)',
-      'Xuất phiếu tạm tính 80mm, thu tiền mặt / VietQR & xử lý gọi hỗ trợ',
+      'Theo dõi lịch làm việc cá nhân & chấm công Vào ca / Kết ca',
+      'Nhận báo món Bếp đã xong, xử lý khách gọi tại bàn & xác nhận món giá cao',
+      'Mở / chuyển / đóng bàn, order hộ khách, in tạm tính 80mm & thanh toán (tiền mặt / VietQR)',
+      'Tra cứu thực đơn, giá bán & tình trạng còn / hết món theo thời gian thực',
     ],
   },
   KDS: {
@@ -144,6 +145,8 @@ export default function ProfilePage() {
       ? '/admin'
       : session.user.role === 'KDS'
       ? '/kds'
+      : session.user.role === 'STAFF'
+      ? '/staff'
       : '/manager';
 
   const roleMeta = ROLE_META[session.user.role] || {

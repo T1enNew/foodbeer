@@ -94,6 +94,7 @@ const MANAGER_MODULES: readonly ManagerModule[] = [
 
 const MANAGER_ONLY_MODULES = new Set<ManagerModule>([
   'report',
+  'reservations',
   'approvals',
   'staff',
   'hr',
@@ -191,7 +192,9 @@ export default function ManagerWorkspacePage() {
         apiFetch<FloorTable[]>('/tables'),
         apiFetch<any[]>('/tables/quick-requests', { token: session.token }),
         apiFetch<any[]>('/menu/internal', { token: session.token }),
-        apiFetch<any[]>('/reservations', { token: session.token }).catch(() => []),
+        isManager
+          ? apiFetch<any[]>('/reservations', { token: session.token }).catch(() => [])
+          : Promise.resolve([]),
         apiFetch<{ unreadCount: number; items: any[] }>('/notifications/me', {
           token: session.token,
         }).catch(() => ({ unreadCount: 0, items: [] })),
@@ -287,6 +290,7 @@ export default function ManagerWorkspacePage() {
       scheduleRefresh();
     });
     socket.on('reservations:updated', (payload: any) => {
+      if (!isManager) return;
       const r = payload?.reservation;
       if (r) {
         if (payload?.action === 'created') {
@@ -329,6 +333,9 @@ export default function ManagerWorkspacePage() {
   }
   if (session.user.role === 'KDS') {
     return <Navigate to="/kds" replace />;
+  }
+  if (session.user.role === 'STAFF') {
+    return <Navigate to="/staff" replace />;
   }
 
   const selectedTable = tables.find((t) => t.id === selectedTableId) || tables[0] || null;
@@ -543,10 +550,11 @@ export default function ManagerWorkspacePage() {
     },
     {
       id: 'reservations',
-      label: isManager ? 'Quản lý Đặt bàn' : 'Lịch đón khách đặt bàn',
+      label: 'Quản lý Đặt bàn',
       shortLabel: 'Đặt bàn',
       icon: CalendarCheck2,
       badge: reservations.filter((r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED').length,
+      managerOnly: true,
     },
     {
       id: 'approvals',
@@ -593,16 +601,16 @@ export default function ManagerWorkspacePage() {
       icon: LayoutGrid,
       items: [
         { id: 'floor', label: isManager ? 'Sơ đồ Bàn' : 'Sơ đồ Bàn phục vụ', icon: LayoutGrid, badge: requests.length },
-        {
-          id: 'reservations',
-          label: isManager ? 'Quản lý Đặt bàn' : 'Lịch đón khách',
-          icon: CalendarCheck2,
-          badge: reservations.filter(
-            (r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED',
-          ).length,
-        },
         ...(isManager
           ? [
+              {
+                id: 'reservations',
+                label: 'Quản lý Đặt bàn',
+                icon: CalendarCheck2,
+                badge: reservations.filter(
+                  (r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED',
+                ).length,
+              },
               {
                 id: 'approvals',
                 label: 'Duyệt Ngoại lệ',
@@ -1212,9 +1220,11 @@ export default function ManagerWorkspacePage() {
                 serverNotifications.filter((n) => !n.isRead).length +
                 requests.length +
                 (isManager ? pendingApprovalsCount : 0) +
-                reservations.filter(
-                  (r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED',
-                ).length
+                (isManager
+                  ? reservations.filter(
+                      (r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED',
+                    ).length
+                  : 0)
               }
               onClick={() => setNotifOpen(true)}
             />
@@ -1335,20 +1345,37 @@ export default function ManagerWorkspacePage() {
                     </div>
                   </div>
 
-                  <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
-                    <div className="flex items-center justify-between text-xs font-semibold text-[#746358]">
-                      <span>Lịch đặt bàn hiệu lực</span>
-                      <span className="rounded-full bg-[#FCECE4] px-2 py-0.5 font-extrabold text-[#DC531F]">
-                        {preResCount} chọn món
-                      </span>
+                  {isManager ? (
+                    <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
+                      <div className="flex items-center justify-between text-xs font-semibold text-[#746358]">
+                        <span>Lịch đặt bàn hiệu lực</span>
+                        <span className="rounded-full bg-[#FCECE4] px-2 py-0.5 font-extrabold text-[#DC531F]">
+                          {preResCount} chọn món
+                        </span>
+                      </div>
+                      <div className="mt-2 text-right font-display text-3xl font-extrabold tabular-nums text-[#DC531F]">
+                        {activeRes.length} lịch
+                      </div>
+                      <div className="mt-1 text-right text-xs text-[#8A796E]">
+                        Bàn thường: {stdResCount} • Bàn + Món: {preResCount}
+                      </div>
                     </div>
-                    <div className="mt-2 text-right font-display text-3xl font-extrabold tabular-nums text-[#DC531F]">
-                      {activeRes.length} lịch
+                  ) : (
+                    <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
+                      <div className="flex items-center justify-between text-xs font-semibold text-[#746358]">
+                        <span>Bàn chờ thanh toán</span>
+                        <span className="rounded-full bg-[#FCECE4] px-2 py-0.5 font-extrabold text-[#DC531F]">
+                          Thu tiền
+                        </span>
+                      </div>
+                      <div className="mt-2 text-right font-display text-3xl font-extrabold tabular-nums text-[#DC531F]">
+                        {waitingPayCount} bàn
+                      </div>
+                      <div className="mt-1 text-right text-xs text-[#8A796E]">
+                        Đang phục vụ: {occupiedCount} bàn • Trống: {emptyCount} bàn
+                      </div>
                     </div>
-                    <div className="mt-1 text-right text-xs text-[#8A796E]">
-                      Bàn thường: {stdResCount} • Bàn + Món: {preResCount}
-                    </div>
-                  </div>
+                  )}
 
                   <div className="rounded-3xl border border-[#E8DDD0] bg-white p-5 shadow-sm">
                     <div className="flex items-center justify-between text-xs font-semibold text-[#746358]">
@@ -1424,22 +1451,28 @@ export default function ManagerWorkspacePage() {
 
                 {/* Hàng 3: Chi tiết vận hành theo từng Role */}
                 <div className="grid gap-6 lg:grid-cols-12">
-                  {/* Biểu đồ cơ cấu Đặt bàn + Danh sách đặt bàn sắp tới */}
-                  <div className="lg:col-span-5">
-                    <DonutChartCard
-                      title="Cơ cấu Đặt bàn (Thường vs Chọn món)"
-                      subtitle="Tỷ lệ khách giữ chỗ miễn phí so với đặt kèm món có cọc VietQR"
-                      centerValue={`${activeRes.length}`}
-                      centerLabel="Lịch hẹn"
-                      segments={[
-                        { label: 'Đặt bàn thường (0đ)', value: stdResCount, color: '#231914' },
-                        { label: 'Đặt bàn + Chọn món (30%)', value: preResCount, color: '#DC531F' },
-                      ]}
-                    />
-                  </div>
+                  {/* Biểu đồ cơ cấu Đặt bàn (chỉ hiển thị cho Quản lý) */}
+                  {isManager && (
+                    <div className="lg:col-span-5">
+                      <DonutChartCard
+                        title="Cơ cấu Đặt bàn (Thường vs Chọn món)"
+                        subtitle="Tỷ lệ khách giữ chỗ miễn phí so với đặt kèm món có cọc VietQR"
+                        centerValue={`${activeRes.length}`}
+                        centerLabel="Lịch hẹn"
+                        segments={[
+                          { label: 'Đặt bàn thường (0đ)', value: stdResCount, color: '#231914' },
+                          { label: 'Đặt bàn + Chọn món (30%)', value: preResCount, color: '#DC531F' },
+                        ]}
+                      />
+                    </div>
+                  )}
 
-                  {/* Bảng chi tiết theo Role (Manager thấy Lịch đặt bàn & Ca làm việc; Staff thấy Yêu cầu hỗ trợ & Đặt bàn) */}
-                  <div className="rounded-3xl border border-[#E8DDD0] bg-white p-6 shadow-sm lg:col-span-7">
+                  {/* Bảng chi tiết theo Role (Manager thấy Lịch đặt bàn & Yêu cầu; Staff chỉ thấy Yêu cầu tại sàn) */}
+                  <div
+                    className={`rounded-3xl border border-[#E8DDD0] bg-white p-6 shadow-sm ${
+                      isManager ? 'lg:col-span-7' : 'lg:col-span-12'
+                    }`}
+                  >
                     <div className="mb-4 flex items-center justify-between gap-2">
                       <div>
                         <h3 className="font-display text-lg font-bold text-[#231914]">
@@ -1448,20 +1481,22 @@ export default function ManagerWorkspacePage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => setActiveModule('reservations')}
+                        onClick={() => setActiveModule(isManager ? 'reservations' : 'floor')}
                         className="rounded-full bg-[#FAF7F2] px-3 py-1.5 text-xs font-bold text-[#DC531F] hover:bg-[#FCECE4]"
                       >
-                        Xem tất cả →
+                        {isManager ? 'Xem tất cả →' : 'Mở Sơ đồ bàn →'}
                       </button>
                     </div>
 
-                    {activeRes.length === 0 && requests.length === 0 ? (
+                    {(isManager ? activeRes.length === 0 : true) && requests.length === 0 ? (
                       <div className="rounded-2xl border border-dashed border-[#E6DACB] bg-[#FAF7F2]/60 py-10 text-center text-xs text-[#8A796E]">
-                        Hiện tại vận hành ổn định — chưa có yêu cầu tồn đọng hay lịch đặt mới.
+                        {isManager
+                          ? 'Hiện tại vận hành ổn định — chưa có yêu cầu tồn đọng hay lịch đặt mới.'
+                          : 'Hiện tại sàn đang ổn định — chưa có yêu cầu gọi hỗ trợ nào từ bàn.'}
                       </div>
                     ) : (
                       <div className="space-y-2.5 text-xs">
-                        {requests.slice(0, 3).map((r) => (
+                        {requests.slice(0, isManager ? 3 : 6).map((r) => (
                           <div
                             key={r.id}
                             className="flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3"
@@ -1481,35 +1516,36 @@ export default function ManagerWorkspacePage() {
                           </div>
                         ))}
 
-                        {activeRes.slice(0, 4).map((r) => (
-                          <div
-                            key={r.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EFE6DA] bg-[#FAF7F2] px-4 py-3"
-                          >
-                            <div>
-                              <span className="font-mono font-extrabold text-[#DC531F]">
-                                {r.code}
-                              </span>{' '}
-                              • <b className="text-[#231914]">{r.guestName}</b> ({r.guestCount}{' '}
-                              khách • {r.zone})
-                              <div className="mt-0.5 text-[11px] text-[#746358]">
-                                {new Date(r.reservedAt).toLocaleString('vi-VN')} •{' '}
-                                {r.type === 'PRE_ORDER'
-                                  ? `Chọn món (Cọc ${formatVnd(r.depositAmount)})`
-                                  : 'Đặt bàn thường'}
-                              </div>
-                            </div>
-                            <span
-                              className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                                r.type === 'PRE_ORDER'
-                                  ? 'bg-[#FCECE4] text-[#DC531F]'
-                                  : 'bg-white text-[#231914]'
-                              }`}
+                        {isManager &&
+                          activeRes.slice(0, 4).map((r) => (
+                            <div
+                              key={r.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#EFE6DA] bg-[#FAF7F2] px-4 py-3"
                             >
-                              {r.status}
-                            </span>
-                          </div>
-                        ))}
+                              <div>
+                                <span className="font-mono font-extrabold text-[#DC531F]">
+                                  {r.code}
+                                </span>{' '}
+                                • <b className="text-[#231914]">{r.guestName}</b> ({r.guestCount}{' '}
+                                khách • {r.zone})
+                                <div className="mt-0.5 text-[11px] text-[#746358]">
+                                  {new Date(r.reservedAt).toLocaleString('vi-VN')} •{' '}
+                                  {r.type === 'PRE_ORDER'
+                                    ? `Chọn món (Cọc ${formatVnd(r.depositAmount)})`
+                                    : 'Đặt bàn thường'}
+                                </div>
+                              </div>
+                              <span
+                                className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                                  r.type === 'PRE_ORDER'
+                                    ? 'bg-[#FCECE4] text-[#DC531F]'
+                                    : 'bg-white text-[#231914]'
+                                }`}
+                              >
+                                {r.status}
+                              </span>
+                            </div>
+                          ))}
                       </div>
                     )}
                   </div>
@@ -1649,8 +1685,8 @@ export default function ManagerWorkspacePage() {
             </>
           )}
 
-          {/* ================= MODULE ĐẶT BÀN RIÊNG BIỆT ================= */}
-          {activeModule === 'reservations' && (
+          {/* ================= MODULE ĐẶT BÀN RIÊNG BIỆT (CHỈ QUẢN LÝ / ADMIN) ================= */}
+          {activeModule === 'reservations' && isManager && (
             <ManagerReservationsModule
               token={session.token}
               isManager={isManager}
@@ -2222,24 +2258,26 @@ export default function ManagerWorkspacePage() {
               onAction: () => setActiveModule('hr'),
             });
           }
-          reservations
-            .filter((r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED')
-            .slice(0, 5)
-            .forEach((r) =>
-              list.push({
-                id: `res-${r.id}`,
-                title: `Đặt bàn ${r.code} • ${r.guestName} (${r.guestCount} khách)`,
-                message: `Khu ${r.zone} • ${
-                  r.type === 'PRE_ORDER'
-                    ? `Kèm món (Cọc ${formatVnd(r.depositAmount)})`
-                    : 'Bàn thường 0đ'
-                }`,
-                category: 'booking',
-                timeLabel: r.status === 'PENDING_DEPOSIT' ? 'Chờ cọc' : 'Đã xác nhận',
-                actionLabel: 'Quản lý đặt bàn',
-                onAction: () => setActiveModule('reservations'),
-              }),
-            );
+          if (isManager) {
+            reservations
+              .filter((r) => r.status === 'PENDING_DEPOSIT' || r.status === 'CONFIRMED')
+              .slice(0, 5)
+              .forEach((r) =>
+                list.push({
+                  id: `res-${r.id}`,
+                  title: `Đặt bàn ${r.code} • ${r.guestName} (${r.guestCount} khách)`,
+                  message: `Khu ${r.zone} • ${
+                    r.type === 'PRE_ORDER'
+                      ? `Kèm món (Cọc ${formatVnd(r.depositAmount)})`
+                      : 'Bàn thường 0đ'
+                  }`,
+                  category: 'booking',
+                  timeLabel: r.status === 'PENDING_DEPOSIT' ? 'Chờ cọc' : 'Đã xác nhận',
+                  actionLabel: 'Quản lý đặt bàn',
+                  onAction: () => setActiveModule('reservations'),
+                }),
+              );
+          }
           return list;
         })()}
       />

@@ -38,6 +38,8 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
       if (!mounted) return;
       if (ev.event == 'tables:updated' ||
           ev.event == 'order:updated' ||
+          ev.event == 'kds:updated' ||
+          ev.event == 'kitchen:item-ready' ||
           ev.event == 'requests:updated' ||
           ev.event == 'approvals:updated' ||
           ev.event == 'connect') {
@@ -71,6 +73,45 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
         backgroundColor: error ? FoodBeerColors.rose : FoodBeerColors.emerald,
       ),
     );
+  }
+
+  String _statusLabel(String status) {
+    switch (status) {
+      case 'PENDING_UNDO':
+        return 'Khách đang chờ gửi';
+      case 'AWAIT_STAFF_CONFIRM':
+        return 'Chờ xác nhận';
+      case 'SENT_TO_KITCHEN':
+        return 'Đã chuyển bếp';
+      case 'PREPARING':
+        return 'Bếp đang làm';
+      case 'READY':
+        return 'Sẵn sàng bưng!';
+      case 'SERVED':
+        return 'Đã phục vụ';
+      case 'VOIDED':
+        return 'Đã hủy';
+      default:
+        return status;
+    }
+  }
+
+  Future<void> _markItemsServed(List<String> itemIds) async {
+    if (itemIds.isEmpty) return;
+    try {
+      if (itemIds.length == 1) {
+        await widget.api.patch('/orders/items/${itemIds.first}/status', {'status': 'SERVED'});
+      } else {
+        await widget.api.patch('/orders/kds/bulk-status', {
+          'itemIds': itemIds,
+          'status': 'SERVED',
+        });
+      }
+      _snack('Đã xác nhận bưng ${itemIds.length} món ra bàn!');
+      await _reloadTable();
+    } catch (e) {
+      _snack(e.toString().replaceFirst('Exception: ', ''), error: true);
+    }
   }
 
   Future<void> _openTable() async {
@@ -983,6 +1024,59 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
             // Danh sách món đã gọi
             if (!isEmpty && !isDisabled) ...[
               const SizedBox(height: 18),
+              Builder(
+                builder: (_) {
+                  final readyIds = <String>[];
+                  for (final b in batches) {
+                    for (final it in (b['items'] as List? ?? [])) {
+                      if (it['status'] == 'READY') {
+                        readyIds.add(it['id'].toString());
+                      }
+                    }
+                  }
+                  if (readyIds.isEmpty) return const SizedBox.shrink();
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFF59E0B)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.room_service_rounded,
+                            color: Color(0xFFD97706), size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Bếp đã xong ${readyIds.length} món — Bưng ra bàn ngay!',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: () => _markItemsServed(readyIds),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD97706),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(9)),
+                          ),
+                          child: const Text(
+                            'Đã bưng hết',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               const Text(
                 'DANH SÁCH MÓN TẠI BÀN',
                 style: TextStyle(
@@ -1022,7 +1116,7 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Đợt #${b['batchNo']} • ${b['source'] == 'STAFF_APP' ? 'NV Order hộ' : 'Khách quét QR'}',
+                          'Đợt #${b['batchNo']} • ${b['source'] == 'STAFF' || b['source'] == 'STAFF_APP' ? 'Nhân viên order' : 'Khách quét QR'}',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -1033,6 +1127,7 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                         ...items.map((it) {
                           final itemStatus = (it['status'] ?? '').toString();
                           final isVoided = itemStatus == 'VOIDED';
+                          final isReady = itemStatus == 'READY';
                           return Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Row(
@@ -1055,19 +1150,38 @@ class _TableDetailScreenState extends State<TableDetailScreen> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '$itemStatus • ${formatVnd(it['unitPriceSnapshot'] as num)}',
+                                        '${_statusLabel(itemStatus)} • ${formatVnd(it['unitPriceSnapshot'] as num)}',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: itemStatus == 'AWAIT_STAFF_CONFIRM'
-                                              ? FoodBeerColors.terracotta
-                                              : FoodBeerColors.muted,
+                                          fontWeight: FontWeight.w700,
+                                          color: isReady
+                                              ? const Color(0xFFD97706)
+                                              : itemStatus == 'AWAIT_STAFF_CONFIRM'
+                                                  ? FoodBeerColors.terracotta
+                                                  : itemStatus == 'SERVED'
+                                                      ? FoodBeerColors.emerald
+                                                      : FoodBeerColors.muted,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                if (itemStatus == 'AWAIT_STAFF_CONFIRM')
+                                if (isReady)
+                                  FilledButton(
+                                    onPressed: () => _markItemsServed([it['id'].toString()]),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: FoodBeerColors.emerald,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(9)),
+                                    ),
+                                    child: const Text(
+                                      'Đã bưng',
+                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                    ),
+                                  )
+                                else if (itemStatus == 'AWAIT_STAFF_CONFIRM')
                                   FilledButton(
                                     onPressed: () async {
                                       await widget.api.post('/orders/items/${it['id']}/confirm');

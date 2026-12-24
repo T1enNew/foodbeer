@@ -494,6 +494,21 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
       orderId: item.batch.orderId,
       qrToken: item.batch.order.session.table.qrToken,
     });
+    if (status === OrderItemStatus.READY) {
+      this.events.emitAll('kitchen:item-ready', {
+        tableId: item.batch.order.session.tableId,
+        tableName: item.batch.order.session.table.name,
+        zone: item.batch.order.session.table.zone,
+        count: 1,
+        items: [
+          {
+            id: item.id,
+            name: item.itemNameSnapshot,
+            qty: item.qty,
+          },
+        ],
+      });
+    }
     return updated;
   }
 
@@ -530,6 +545,29 @@ export class OrdersService implements OnModuleInit, OnModuleDestroy {
     }
     for (const tableId of tableIds) {
       this.events.emitAll('tables:updated', { tableId });
+    }
+    if (status === OrderItemStatus.READY) {
+      const byTable = new Map<
+        string,
+        { tableId: string; tableName: string; zone: string; items: Array<{ id: string; name: string; qty: number }> }
+      >();
+      for (const item of items) {
+        const tbl = item.batch.order.session.table;
+        const entry = byTable.get(tbl.id) ?? {
+          tableId: tbl.id,
+          tableName: tbl.name,
+          zone: tbl.zone,
+          items: [],
+        };
+        entry.items.push({ id: item.id, name: item.itemNameSnapshot, qty: item.qty });
+        byTable.set(tbl.id, entry);
+      }
+      for (const payload of byTable.values()) {
+        this.events.emitAll('kitchen:item-ready', {
+          ...payload,
+          count: payload.items.length,
+        });
+      }
     }
     this.events.emitAll('kds:updated', { bulk: true, count: items.length });
     return { updated: items.length };

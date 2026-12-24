@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   Check,
@@ -184,8 +184,6 @@ export default function MemberRankShowcase({ customer }: MemberRankShowcaseProps
   const [selectedTier, setSelectedTier] = useState<TierKey>(actualTierKey);
   const [autoPlaying, setAutoPlaying] = useState(false);
   const [transitionKey, setTransitionKey] = useState(0);
-  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
-  const cardRef = useRef<HTMLDivElement | null>(null);
 
   // Sync khi dữ liệu khách hàng thay đổi (ví dụ vừa thăng hạng)
   useEffect(() => {
@@ -242,22 +240,6 @@ export default function MemberRankShowcase({ customer }: MemberRankShowcaseProps
     setAutoPlaying(false);
     setSelectedTier(actualTierKey);
     setTransitionKey((k) => k + 1);
-  };
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const el = cardRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const x = (e.clientX - rect.left) / rect.width;
-    const y = (e.clientY - rect.top) / rect.height;
-    setTilt({
-      rx: (0.5 - y) * 5,
-      ry: (x - 0.5) * 6,
-    });
-  };
-
-  const handleMouseLeave = () => {
-    setTilt({ rx: 0, ry: 0 });
   };
 
   return (
@@ -330,13 +312,6 @@ export default function MemberRankShowcase({ customer }: MemberRankShowcaseProps
 
       {/* THẺ THÀNH VIÊN CÓ HOẠT ẢNH TƯƠNG THÍCH TỪNG HẠNG */}
       <div
-        ref={cardRef}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        style={{
-          transform: `perspective(1100px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-          transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-        }}
         className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br p-5 text-white shadow-xl transition-colors duration-500 sm:p-7 ${displayedTier.cardGradient} ${displayedTier.borderClass}`}
       >
         {/* Lớp ánh sáng môi trường chuyển động chậm theo hạng */}
