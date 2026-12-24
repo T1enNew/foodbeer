@@ -1801,7 +1801,7 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
                     isPreOrder
                         ? (canCancel
                             ? 'Hạn chót tự hủy hoàn cọc 100%: ${_formatDateTime((res['cancelDeadline'] ?? '').toString())}'
-                            : 'Đã khóa tự hủy (trong vòng 2 tiếng trước giờ hẹn). Liên hệ Hotline 0909 888 666.')
+                            : 'Đã khóa tự hủy (trong vòng 2 tiếng trước giờ hẹn). Liên hệ Hotline 0989 022 785.')
                         : 'Đặt bàn thường: Hủy miễn phí trước giờ hẹn.',
                     style: TextStyle(
                       fontSize: 11.5,

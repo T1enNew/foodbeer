@@ -359,7 +359,7 @@ export class ReservationsService implements OnModuleInit, OnModuleDestroy {
     // Kiểm tra ràng buộc thời gian hủy (đặt bàn chọn món trước: khóa trong vòng 2 giờ trước giờ hẹn)
     if (Date.now() > new Date(res.cancelDeadline).getTime()) {
       throw new BadRequestException(
-        `Đã quá hạn tự hủy (trong vòng ${PRE_ORDER_CANCEL_LOCK_HOURS} giờ trước giờ hẹn). Bếp đã chuẩn bị nguyên liệu nên không hỗ trợ hoàn cọc tự động — vui lòng liên hệ Hotline ${res.branch.phone || '0909 888 666'}.`,
+        `Đã quá hạn tự hủy (trong vòng ${PRE_ORDER_CANCEL_LOCK_HOURS} giờ trước giờ hẹn). Bếp đã chuẩn bị nguyên liệu nên không hỗ trợ hoàn cọc tự động — vui lòng liên hệ Hotline ${res.branch.phone || '0989 022 785'}.`,
       );
     }
 

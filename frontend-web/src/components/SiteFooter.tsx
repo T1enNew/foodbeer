@@ -109,11 +109,11 @@ export default function SiteFooter() {
               Đặt bàn trực tuyến <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             <a
-              href="tel:0909888666"
+              href="tel:0989022785"
               className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-4 text-xs font-semibold text-white transition hover:border-white/30 hover:bg-white/10"
             >
               <Phone className="h-3.5 w-3.5 text-[#F4A07B]" />
-              0909 888 666
+              0989 022 785
             </a>
           </div>
         </div>
@@ -131,12 +131,12 @@ export default function SiteFooter() {
             <ul className="space-y-2.5 text-xs leading-relaxed text-white/70">
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F4A07B]" />
-                <span>128 Nguyễn Huệ, P. Bến Nghé, Quận 1, TP. Hồ Chí Minh</span>
+                <span>6A Số 494, P. Tăng Nhơn Phú, Hồ Chí Minh, Việt Nam</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-3.5 w-3.5 shrink-0 text-[#F4A07B]" />
-                <a href="mailto:contact@foodbeer.vn" className="transition hover:text-white">
-                  contact@foodbeer.vn
+                <a href="mailto:tiensoaica69@gmail.com" className="transition hover:text-white">
+                  tiensoaica69@gmail.com
                 </a>
               </li>
               <li className="flex items-start gap-2.5">

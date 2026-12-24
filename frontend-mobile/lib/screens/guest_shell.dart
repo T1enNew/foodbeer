@@ -546,7 +546,7 @@ class _GuestShellState extends State<GuestShell> {
                             Icon(Icons.location_on_rounded, color: Color(0xFFFFB28F), size: 13),
                             SizedBox(width: 4),
                             Text(
-                              '128 Nguyễn Huệ, Q.1',
+                              '6A Số 494, P. Tăng Nhơn Phú',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 11.5,
@@ -1114,7 +1114,7 @@ class _GuestShellState extends State<GuestShell> {
                 ),
                 SizedBox(height: 6),
                 Text(
-                  '📍 128 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh\n🕙 Mở cửa mỗi ngày: 10:00 – 23:30\n📞 Hotline đặt tiệc: 0909 888 666',
+                  '📍 6A Số 494, P. Tăng Nhơn Phú, Hồ Chí Minh, Việt Nam\n🕙 Mở cửa mỗi ngày: 10:00 – 23:30\n📞 Hotline đặt tiệc: 0989 022 785\n✉️ Email: tiensoaica69@gmail.com',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.55,

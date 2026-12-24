@@ -78,13 +78,13 @@ export default function BookingPage() {
 
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#6B5B51]">
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 text-[#9A897D]" /> 128 Nguyễn Huệ, Q.1
+              <MapPin className="h-3.5 w-3.5 text-[#9A897D]" /> 6A Số 494, P. Tăng Nhơn Phú, TP.HCM
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-[#9A897D]" /> 10:00 – 23:30
             </span>
             <span className="inline-flex items-center gap-1.5 font-medium text-[#1C1613]">
-              <Phone className="h-3.5 w-3.5 text-[#DC531F]" /> 0909 888 666
+              <Phone className="h-3.5 w-3.5 text-[#DC531F]" /> 0989 022 785
             </span>
           </div>
         </div>

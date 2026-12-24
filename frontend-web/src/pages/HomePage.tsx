@@ -10,6 +10,7 @@ import {
   Flame,
   Heart,
   MapPin,
+  Mail,
   Menu,
   Navigation,
   Phone,
@@ -204,9 +205,6 @@ export default function HomePage() {
           </Link>
 
           <nav className="hidden items-center gap-7 text-[13.5px] font-medium text-[#5C4F46] md:flex">
-            <a href="#featured" className="transition hover:text-[#DC531F]">
-              Món đặc sắc
-            </a>
             <Link to="/menu" className="transition hover:text-[#DC531F]">
               Thực đơn
             </Link>
@@ -260,17 +258,6 @@ export default function HomePage() {
         {mobileMenuOpen && (
           <div className="animate-panel-in border-t border-[#EAE2D7] bg-white px-4 py-3 shadow-lg md:hidden">
             <nav className="divide-y divide-[#F3ECE2] text-[13.5px] font-semibold text-[#1C1613]">
-              <a
-                href="#featured"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-between py-3 transition hover:text-[#DC531F]"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Flame className="h-4 w-4 text-[#DC531F]" />
-                  Món đặc sắc
-                </span>
-                <ChevronRight className="h-4 w-4 text-[#B6A79B]" />
-              </a>
               <Link
                 to="/menu"
                 onClick={() => setMobileMenuOpen(false)}
@@ -823,7 +810,7 @@ export default function HomePage() {
           <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE2D7] bg-white p-4 shadow-sm sm:p-6">
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1 rounded-md bg-[#F3ECE1] px-2.5 py-1 text-[11px] font-semibold text-[#1C1613]">
-                <MapPin className="h-3.5 w-3.5 text-[#DC531F]" /> Trung tâm Quận 1
+                <MapPin className="h-3.5 w-3.5 text-[#DC531F]" /> P. Tăng Nhơn Phú, TP.HCM
               </span>
               <h3 className="mt-3 font-display text-lg font-semibold text-[#1C1613] sm:text-xl">
                 Ghé Quán Hôm Nay, Trọn Trải Nghiệm
@@ -840,7 +827,7 @@ export default function HomePage() {
               <div className="mt-4 space-y-2.5 text-[13px] text-[#4A3B33]">
                 <div className="flex items-start gap-2.5">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#DC531F]" />
-                  <span>128 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh</span>
+                  <span>6A Số 494, P. Tăng Nhơn Phú, Hồ Chí Minh, Việt Nam</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Clock className="h-4 w-4 shrink-0 text-[#DC531F]" />
@@ -848,7 +835,11 @@ export default function HomePage() {
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Phone className="h-4 w-4 shrink-0 text-[#DC531F]" />
-                  <span>Hotline đặt tiệc: 0909 888 666</span>
+                  <span>Hotline đặt tiệc: 0989 022 785</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <Mail className="h-4 w-4 shrink-0 text-[#DC531F]" />
+                  <span>Email: tiensoaica69@gmail.com</span>
                 </div>
                 <div className="flex items-start gap-2.5">
                   <Users className="mt-0.5 h-4 w-4 shrink-0 text-[#DC531F]" />
@@ -859,13 +850,13 @@ export default function HomePage() {
 
             <div className="mt-5 grid grid-cols-2 gap-2.5">
               <a
-                href="tel:0909888666"
+                href="tel:0989022785"
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E2D8CA] bg-[#FAF7F2] text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613] hover:bg-white"
               >
                 <Phone className="h-3.5 w-3.5 text-[#DC531F]" /> Gọi Hotline
               </a>
               <a
-                href="https://maps.google.com/?q=128+Nguyen+Hue+Quan+1+Ho+Chi+Minh"
+                href="https://maps.google.com/?q=6A+So+494+Tang+Nhon+Phu+Ho+Chi+Minh+Vietnam"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E2D8CA] bg-[#FAF7F2] text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613] hover:bg-white"

@@ -232,18 +232,18 @@ export default function SpacePage() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-[#6B5B51]">
             <span className="inline-flex items-center gap-1.5">
               <MapPin className="h-3.5 w-3.5 text-[#DC531F]" />
-              128 Nguyễn Huệ, Q.1
+              6A Số 494, P. Tăng Nhơn Phú, TP.HCM
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-[#DC531F]" />
               10:00 – 23:30
             </span>
             <a
-              href="tel:0909888666"
+              href="tel:0989022785"
               className="inline-flex items-center gap-1.5 text-[#1C1613] hover:text-[#DC531F]"
             >
               <Phone className="h-3.5 w-3.5 text-[#DC531F]" />
-              0909 888 666
+              0989 022 785
             </a>
           </div>
         </section>
@@ -427,10 +427,10 @@ export default function SpacePage() {
                 Đặt bàn ngay <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <a
-                href="tel:0909888666"
+                href="tel:0989022785"
                 className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/20 md:flex-none"
               >
-                <Phone className="h-3.5 w-3.5" /> 0909 888 666
+                <Phone className="h-3.5 w-3.5" /> 0989 022 785
               </a>
             </div>
           </div>

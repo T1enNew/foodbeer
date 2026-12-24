@@ -720,7 +720,7 @@ export default function ReservationSection({
                   ) : (
                     <>
                       <strong>Đã khóa tự hủy</strong> (trong vòng 2 tiếng trước giờ hẹn). Liên hệ
-                      Hotline <strong>{res.branch?.phone || '0909 888 666'}</strong> để được hỗ trợ.
+                      Hotline <strong>{res.branch?.phone || '0989 022 785'}</strong> để được hỗ trợ.
                     </>
                   )
                 ) : (
