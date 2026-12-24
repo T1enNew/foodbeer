@@ -90,6 +90,127 @@
   animation-fill-mode: forwards;
 }
 
+@keyframes fb-card-sheen {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.75;
+  }
+  55% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fb-orb-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(14px, -10px, 0) scale(1.08);
+    opacity: 0.85;
+  }
+}
+
+@keyframes fb-sparkle-drift {
+  0% {
+    transform: translate3d(0, 8px, 0) scale(0.75);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.85;
+  }
+  75% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translate3d(8px, -18px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes fb-radar-ping {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.8;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes fb-bar-shimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+@keyframes fb-emblem-hover {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+.fb-card-sheen {
+  animation: fb-card-sheen 4.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.fb-orb-float {
+  animation: fb-orb-float 6.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fb-sparkle-drift {
+  animation: fb-sparkle-drift 3.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.fb-radar-ping {
+  animation: fb-radar-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.fb-bar-shimmer {
+  animation: fb-bar-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.fb-emblem-hover {
+  animation: fb-emblem-hover 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-card-sheen,
+  .fb-orb-float,
+  .fb-sparkle-drift,
+  .fb-radar-ping,
+  .fb-bar-shimmer,
+  .fb-emblem-hover {
+    animation: none;
+  }
+}
+
 @media print {
   @page {
     size: 80mm auto;

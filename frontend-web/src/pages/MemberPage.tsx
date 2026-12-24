@@ -6,14 +6,13 @@ import {
   CalendarCheck,
   Check,
   Copy,
-  Crown,
   Gift,
   History,
   LogOut,
-  Phone,
   Sparkles,
   Ticket,
 } from 'lucide-react';
+import MemberRankShowcase from '@/components/MemberRankShowcase';
 import {
   apiFetch,
   clearCustomerSession,
@@ -71,19 +70,6 @@ interface MemberDashboard {
   vouchers: VoucherItem[];
   pointTransactions: PointTx[];
   reservations: CustomerReservation[];
-}
-
-function tierCardStyle(tier?: string) {
-  switch (tier) {
-    case 'VIP':
-      return 'from-[#18120E] via-[#2C1F14] to-[#573A18] text-white border-[#8C6226]';
-    case 'GOLD':
-      return 'from-[#5A360D] via-[#8F5A12] to-[#C28624] text-white border-[#D6A23D]';
-    case 'SILVER':
-      return 'from-[#363B42] via-[#535A64] to-[#747C87] text-white border-[#8E96A0]';
-    default:
-      return 'from-[#231914] via-[#3A2820] to-[#7C3419] text-white border-[#4F352A]';
-  }
 }
 
 function formatDateVi(iso: string) {
@@ -274,71 +260,8 @@ export default function MemberPage() {
               </div>
             )}
 
-            {/* THẺ THÀNH VIÊN FOODBEER */}
-            {customer && (
-              <section
-                className={`relative overflow-hidden rounded-2xl border bg-gradient-to-br p-5 shadow-lg sm:p-7 ${tierCardStyle(
-                  customer.tier,
-                )}`}
-              >
-                <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-sm">
-                      <Crown className="h-3.5 w-3.5 text-amber-300" />
-                      {customer.tierInfo?.label || customer.tier}
-                      <span className="opacity-75">
-                        • {customer.tierInfo?.bonusLabel || '10.000đ = 1 điểm'}
-                      </span>
-                    </div>
-
-                    <h1 className="mt-3 font-display text-2xl font-semibold sm:text-3xl">
-                      {customer.fullName}
-                    </h1>
-                    <div className="mt-1 inline-flex items-center gap-1.5 text-xs text-white/75 tabular-nums">
-                      <Phone className="h-3.5 w-3.5" />
-                      {customer.phone} • Đọc SĐT này cho thu ngân để tích điểm
-                    </div>
-                  </div>
-
-                  <div className="rounded-xl border border-white/15 bg-black/25 px-5 py-3.5 backdrop-blur-sm sm:text-right">
-                    <div className="text-[11px] font-medium uppercase tracking-wider text-white/70">
-                      Điểm khả dụng
-                    </div>
-                    <div className="mt-0.5 flex items-baseline gap-1.5 sm:justify-end">
-                      <span className="font-display text-3xl font-bold tabular-nums text-amber-300">
-                        {customer.points}
-                      </span>
-                      <span className="text-xs font-semibold text-white/80">điểm</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Thanh tiến trình thăng hạng */}
-                {customer.tierInfo && (
-                  <div className="mt-5 border-t border-white/15 pt-4">
-                    <div className="flex items-center justify-between text-xs text-white/80">
-                      <span>
-                        Tổng tích lũy:{' '}
-                        <strong className="tabular-nums text-white">
-                          {customer.lifetimePoints} điểm
-                        </strong>
-                      </span>
-                      <span>
-                        {customer.tierInfo.nextTierLabel
-                          ? `Còn ${customer.tierInfo.pointsToNext} điểm lên ${customer.tierInfo.nextTierLabel}`
-                          : 'Bạn đang ở hạng cao nhất (VIP)!'}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
-                      <div
-                        style={{ width: `${customer.tierInfo.progressPct}%` }}
-                        className="h-full rounded-full bg-amber-300 transition-all duration-500"
-                      />
-                    </div>
-                  </div>
-                )}
-              </section>
-            )}
+            {/* THẺ THÀNH VIÊN FOODBEER CÓ HOẠT ẢNH XEM TRƯỚC HẠNG & VỊ TRÍ HIỆN TẠI */}
+            {customer && <MemberRankShowcase customer={customer} />}
 
             {/* THANH TAB CHỨC NĂNG */}
             <div className="flex gap-2 overflow-x-auto border-b border-[#EAE2D7] pb-3">

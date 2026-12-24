@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/api_client.dart';
 import '../core/session_storage_service.dart';
+import 'member_rank_card.dart';
 
 /// Màn hình Hội viên & Tích điểm dành cho Khách hàng (tùy chọn đăng nhập bằng SĐT):
 /// - Đăng nhập / Đăng ký mới (+10 điểm chào mừng), áp dụng cơ chế 1 App duy nhất (tự đá phiên App cũ)
@@ -147,19 +148,6 @@ class _GuestMemberViewState extends State<GuestMemberView> {
     });
   }
 
-  List<Color> _tierColors(String tier) {
-    switch (tier) {
-      case 'VIP':
-        return const [Color(0xFF18120E), Color(0xFF4F3415)];
-      case 'GOLD':
-        return const [Color(0xFF6B410E), Color(0xFFB87E21)];
-      case 'SILVER':
-        return const [Color(0xFF3A4048), Color(0xFF69717C)];
-      default:
-        return const [Color(0xFF231914), Color(0xFF7A3519)];
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.api.customerToken == null) {
@@ -174,11 +162,7 @@ class _GuestMemberViewState extends State<GuestMemberView> {
 
     final customer =
         (_dashboard?['customer'] ?? widget.initialCustomer ?? {}) as Map<String, dynamic>;
-    final tierInfo = (customer['tierInfo'] ?? {}) as Map<String, dynamic>;
     final points = (customer['points'] ?? 0) as num;
-    final lifetimePoints = (customer['lifetimePoints'] ?? 0) as num;
-    final tier = (customer['tier'] ?? 'MEMBER').toString();
-    final progressPct = ((tierInfo['progressPct'] ?? 0) as num).clamp(0, 100) / 100.0;
 
     final rewards = (_dashboard?['rewardCatalog'] as List? ?? []);
     final vouchers = (_dashboard?['vouchers'] as List? ?? []);
@@ -192,126 +176,8 @@ class _GuestMemberViewState extends State<GuestMemberView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
         children: [
-          // 1. Thẻ Thành viên
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: _tierColors(tier),
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: Text(
-                        '${tierInfo['label'] ?? tier} • ${tierInfo['bonusLabel'] ?? '10k = 1đ'}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const Text(
-                      'FOODBEER CLUB',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.1,
-                        color: Colors.white54,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            (customer['fullName'] ?? '').toString(),
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'SĐT: ${customer['phone'] ?? ''}',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              color: Colors.white70,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const Text(
-                          'Điểm khả dụng',
-                          style: TextStyle(fontSize: 10.5, color: Colors.white70),
-                        ),
-                        Text(
-                          '$points điểm',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFFFCD34D),
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Tích lũy: $lifetimePointsđ',
-                      style: const TextStyle(fontSize: 11, color: Colors.white70),
-                    ),
-                    Text(
-                      tierInfo['nextTierLabel'] != null
-                          ? 'Còn ${tierInfo['pointsToNext']}đ lên ${tierInfo['nextTierLabel']}'
-                          : 'Hạng cao nhất (VIP)',
-                      style: const TextStyle(fontSize: 11, color: Colors.white70),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: progressPct,
-                    minHeight: 6,
-                    backgroundColor: Colors.white.withValues(alpha: 0.18),
-                    valueColor: const AlwaysStoppedAnimation(Color(0xFFFCD34D)),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // 1. Thẻ Thành viên sống động (xem trước 4 hạng + vị trí hiện tại)
+          MemberRankCard(customer: customer),
 
           const SizedBox(height: 12),
 
