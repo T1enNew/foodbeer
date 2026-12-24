@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import FullMenuPage from './pages/FullMenuPage';
+import SpacePage from './pages/SpacePage';
 import BookingPage from './pages/BookingPage';
 import LoginPage from './pages/LoginPage';
 import CustomerQrPage from './pages/CustomerQrPage';
@@ -36,6 +37,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/menu" element={<FullMenuPage />} />
+      <Route path="/space" element={<SpacePage />} />
       <Route path="/booking" element={<BookingPage />} />
       <Route path="/scan" element={<QrScanPage />} />
       <Route path="/login" element={<LoginPage />} />
