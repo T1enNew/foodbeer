@@ -10,6 +10,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { apiFetch, formatVnd } from '@/lib/api';
+import MenuImageLightbox from '@/components/MenuImageLightbox';
 
 interface MenuItem {
   id: string;
@@ -304,7 +305,7 @@ export default function FullMenuPage() {
                   }`}
                 >
                   {/* Khung ảnh món ăn lớn, sạch, bấm phóng to */}
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-[#EAE0D5] bg-[#231914]/5 shadow-sm transition duration-300 group-hover:border-[#DC531F]/40 group-hover:shadow-md">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-[#EAE0D5] bg-[#231914]/5 shadow-sm transition duration-300 group-hover:border-[#DC531F]/40 group-hover:shadow-md">
                     <img
                       src={item.imageUrl || 'https://placehold.co/600x450/F3ECE1/231914?text=FoodBeer'}
                       alt={item.name}
@@ -345,72 +346,21 @@ export default function FullMenuPage() {
         </section>
       </main>
 
-      {/* Lightbox Phóng to hình ảnh món ăn (chỉ hiển thị riêng món đang chọn) */}
+      {/* Lightbox sáng hiện đại xem chi tiết hình ảnh món ăn */}
       {previewItem && (
-        <div
-          onClick={() => setPreviewId(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-[#1C1512] text-white shadow-2xl"
-          >
-            {/* Nút đóng */}
-            <button
-              type="button"
+        <MenuImageLightbox
+          item={previewItem}
+          onClose={() => setPreviewId(null)}
+          action={
+            <Link
+              to="/booking"
               onClick={() => setPreviewId(null)}
-              aria-label="Đóng"
-              className="absolute right-3.5 top-3.5 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/55 text-white backdrop-blur-sm transition hover:bg-black/80"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1C1613] px-5 py-3 text-[13.5px] font-semibold text-white transition hover:bg-[#DC531F]"
             >
-              <X className="h-4 w-4" />
-            </button>
-
-            {/* Ảnh phóng to tối đa */}
-            <div className="flex items-center justify-center bg-black/40">
-              <img
-                src={
-                  previewItem.imageUrl ||
-                  'https://placehold.co/900x675/231914/FAF7F2?text=FoodBeer'
-                }
-                alt={previewItem.name}
-                className="max-h-[66vh] w-full object-contain"
-              />
-            </div>
-
-            {/* Thanh thông tin gọn bên dưới ảnh */}
-            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 bg-[#231914] px-6 py-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#F58F66]">
-                  <span>{previewItem.category}</span>
-                </div>
-                <h3 className="mt-1 font-display text-lg font-extrabold text-white sm:text-xl">
-                  {previewItem.name}
-                </h3>
-                {previewItem.description && (
-                  <p className="mt-1 text-xs leading-relaxed text-[#CBB8A6]">
-                    {previewItem.description}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex shrink-0 items-center gap-4">
-                <div className="text-right">
-                  <div className="font-display text-xl font-extrabold tabular-nums text-[#F58F66]">
-                    {formatVnd(previewItem.price)}
-                  </div>
-                  <div className="text-[11px] text-[#B9A79B]">/ {previewItem.unit}</div>
-                </div>
-                <Link
-                  to="/booking"
-                  onClick={() => setPreviewId(null)}
-                  className="rounded-xl bg-[#DC531F] px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#B94114]"
-                >
-                  Đặt bàn
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
+              Đặt bàn thưởng thức <ArrowRight className="h-4 w-4" />
+            </Link>
+          }
+        />
       )}
     </div>
   );

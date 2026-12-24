@@ -33,7 +33,15 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
   Map<String, dynamic>? _publicTableData;
   bool _loadingTable = false;
   int _subTab = 0; // 0: Gọi món, 1: Hóa đơn & VietQR
-  String _selectedCat = 'Tất cả';
+  String _selectedCat = '';
+  final ScrollController _qrScrollCtrl = ScrollController();
+  final ScrollController _qrTabScrollCtrl = ScrollController();
+  final Map<String, GlobalKey> _qrSectionKeys = {};
+  final Map<String, GlobalKey> _qrPillKeys = {};
+  final GlobalKey _qrTabBarKey = GlobalKey();
+  List<String> _qrSectionOrder = [];
+  bool _isQrJumping = false;
+  Timer? _qrJumpTimer;
 
   // Giỏ hàng kèm ghi chú từng món
   final Map<String, int> _cartQty = {};
@@ -81,11 +89,96 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
 
   @override
   void dispose() {
+    _qrJumpTimer?.cancel();
     _rtDebounce?.cancel();
     _rtSub?.cancel();
     _undoTimer?.cancel();
     _poller?.cancel();
+    _qrScrollCtrl.dispose();
+    _qrTabScrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _scrollQrPillIntoView(String category) {
+    if (!_qrTabScrollCtrl.hasClients) return;
+    final pillCtx = _qrPillKeys[category]?.currentContext;
+    final barCtx = _qrTabBarKey.currentContext;
+    if (pillCtx == null || barCtx == null) return;
+    final pillBox = pillCtx.findRenderObject() as RenderBox?;
+    final barBox = barCtx.findRenderObject() as RenderBox?;
+    if (pillBox == null || barBox == null || !pillBox.hasSize || !barBox.hasSize) {
+      return;
+    }
+
+    final barLeft = barBox.localToGlobal(Offset.zero).dx;
+    final pillLeft = pillBox.localToGlobal(Offset.zero).dx;
+    final pillWidth = pillBox.size.width;
+    final barWidth = barBox.size.width;
+
+    final currentOffset = _qrTabScrollCtrl.offset;
+    final delta = (pillLeft - barLeft) - (barWidth * 0.28) + (pillWidth * 0.5);
+    final maxScroll = _qrTabScrollCtrl.position.maxScrollExtent;
+    final target = (currentOffset + delta).clamp(0.0, maxScroll);
+
+    if ((target - currentOffset).abs() > 2) {
+      _qrTabScrollCtrl.animateTo(
+        target,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _onQrScroll() {
+    if (_isQrJumping || _subTab != 0 || !_qrScrollCtrl.hasClients) return;
+    if (_qrSectionOrder.isEmpty) return;
+
+    final pos = _qrScrollCtrl.position;
+    String activeCat = _qrSectionOrder.first;
+
+    if (pos.maxScrollExtent > 40 && pos.pixels >= pos.maxScrollExtent - 28) {
+      activeCat = _qrSectionOrder.last;
+    } else if (pos.pixels > 10) {
+      for (final cat in _qrSectionOrder) {
+        final ctx = _qrSectionKeys[cat]?.currentContext;
+        if (ctx == null) continue;
+        final box = ctx.findRenderObject() as RenderBox?;
+        if (box == null || !box.hasSize) continue;
+        final dy = box.localToGlobal(Offset.zero).dy;
+        if (dy <= 220) {
+          activeCat = cat;
+        }
+      }
+    }
+
+    if (activeCat != _selectedCat) {
+      setState(() => _selectedCat = activeCat);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollQrPillIntoView(activeCat);
+      });
+    }
+  }
+
+  void _jumpToQrCategory(String category) {
+    if (_qrSectionOrder.isEmpty) return;
+    setState(() => _selectedCat = category);
+    _scrollQrPillIntoView(category);
+
+    _isQrJumping = true;
+    _qrJumpTimer?.cancel();
+    _qrJumpTimer = Timer(const Duration(milliseconds: 460), () {
+      _isQrJumping = false;
+    });
+
+    final ctx = _qrSectionKeys[category]?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeOutCubic,
+        alignment: 0.04,
+      );
+    }
   }
 
   void _leaveTable() {
@@ -829,25 +922,46 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
       if (item != null) cartTotal += ((item['price'] ?? 0) as num) * e.value;
     }
 
-    final cats = <String>[
-      'Tất cả',
-      ...widget.menuItems.map((m) => (m['category'] ?? '').toString()).where((c) => c.isNotEmpty).toSet(),
-    ];
-
-    final filteredMenu = widget.menuItems.where((m) {
-      return _selectedCat == 'Tất cả' || (m['category'] ?? '').toString() == _selectedCat;
-    }).toList();
+    // Gom nhóm món theo danh mục rõ ràng
+    final groupedMenu = <String, List<Map<String, dynamic>>>{};
+    for (final raw in widget.menuItems) {
+      final m = raw as Map<String, dynamic>;
+      final cat = (m['category'] ?? 'Món khác').toString().trim();
+      final key = cat.isEmpty ? 'Món khác' : cat;
+      groupedMenu.putIfAbsent(key, () => []).add(m);
+    }
+    final sectionNames = groupedMenu.keys.toList();
+    _qrSectionOrder = sectionNames;
+    for (final c in sectionNames) {
+      _qrSectionKeys.putIfAbsent(c, () => GlobalKey());
+      _qrPillKeys.putIfAbsent(c, () => GlobalKey());
+    }
+    final activeQrCat = sectionNames.contains(_selectedCat)
+        ? _selectedCat
+        : (sectionNames.isNotEmpty ? sectionNames.first : '');
 
     return Stack(
       children: [
-        RefreshIndicator(
-          onRefresh: () async {
-            await widget.onRefreshParent();
-            if (_selectedQrToken != null) await _loadPublicTable(_selectedQrToken!);
+        NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification is ScrollUpdateNotification ||
+                notification is ScrollEndNotification) {
+              _onQrScroll();
+            }
+            return false;
           },
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(14, 12, 14, cartCount > 0 ? 105 : 28),
-            children: [
+          child: RefreshIndicator(
+            onRefresh: () async {
+              await widget.onRefreshParent();
+              if (_selectedQrToken != null) await _loadPublicTable(_selectedQrToken!);
+            },
+            child: SingleChildScrollView(
+              controller: _qrScrollCtrl,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(14, 12, 14, cartCount > 0 ? 105 : 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
               // Thanh chọn bàn / trạng thái QR 0 PIN
               Container(
                 padding: const EdgeInsets.all(14),
@@ -1034,165 +1148,260 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
               const SizedBox(height: 14),
 
               if (_subTab == 0) ...[
-                // Lọc danh mục
+                // Thanh lọc nhanh danh mục pill rõ ràng — bấm vào tự cuộn xuống & cuộn list thì tab tự trượt theo
                 SizedBox(
-                  height: 38,
-                  child: ListView.separated(
+                  key: _qrTabBarKey,
+                  width: double.infinity,
+                  child: SingleChildScrollView(
+                    controller: _qrTabScrollCtrl,
                     scrollDirection: Axis.horizontal,
-                    itemCount: cats.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (_, idx) {
-                      final c = cats[idx];
-                      final active = _selectedCat == c;
-                      return ChoiceChip(
-                        label: Text(c),
-                        selected: active,
-                        selectedColor: FoodBeerColors.espresso,
-                        backgroundColor: Colors.white,
-                        side: BorderSide(
-                            color: active ? FoodBeerColors.espresso : FoodBeerColors.border),
-                        labelStyle: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: active ? Colors.white : FoodBeerColors.muted,
-                        ),
-                        onSelected: (_) => setState(() => _selectedCat = c),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...filteredMenu.map((raw) {
-                  final m = raw as Map<String, dynamic>;
-                  final id = m['id'].toString();
-                  final qty = _cartQty[id] ?? 0;
-                  final available = m['isAvailable'] != false;
-                  final img = ApiClient.resolveImageUrl(m['imageUrl']?.toString());
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: qty > 0 ? FoodBeerColors.terracotta : FoodBeerColors.border,
-                      ),
-                    ),
                     child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            width: 66,
-                            height: 66,
-                            color: FoodBeerColors.cream,
-                            child: img.isNotEmpty
-                                ? Image.network(
-                                    img,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => const Icon(
-                                      Icons.restaurant_menu,
-                                      color: FoodBeerColors.subtle,
-                                    ),
-                                  )
-                                : const Icon(Icons.restaurant_menu, color: FoodBeerColors.subtle),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                (m['category'] ?? '').toString().toUpperCase(),
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.7,
-                                  color: FoodBeerColors.terracotta,
-                                ),
-                              ),
-                              Text(
-                                (m['name'] ?? '').toString(),
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: FoodBeerColors.espresso,
-                                ),
-                              ),
-                              if ((m['description'] ?? '').toString().isNotEmpty)
-                                Text(
-                                  m['description'].toString(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12, color: FoodBeerColors.muted),
-                                ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${formatVnd(m['price'] as num)} / ${m['unit'] ?? 'Phần'}',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                  color: FoodBeerColors.terracotta,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!available)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      children: sectionNames.map((c) {
+                        final active = activeQrCat == c;
+                        final count = groupedMenu[c]?.length ?? 0;
+                        return GestureDetector(
+                          key: _qrPillKeys[c],
+                          onTap: () => _jumpToQrCategory(c),
+                          behavior: HitTestBehavior.opaque,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            margin: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF3EFEA),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Text(
-                              'Hết món',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                                color: FoodBeerColors.subtle,
+                              color: active ? FoodBeerColors.terracotta : Colors.white,
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                color: active
+                                    ? FoodBeerColors.terracotta
+                                    : FoodBeerColors.border,
+                                width: 1.2,
                               ),
+                              boxShadow: active
+                                  ? [
+                                      BoxShadow(
+                                        color: FoodBeerColors.terracotta
+                                            .withValues(alpha: 0.24),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ]
+                                  : null,
                             ),
-                          )
-                        else
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (qty > 0)
-                                IconButton(
-                                  icon: const Icon(Icons.remove_circle_outline,
-                                      color: FoodBeerColors.muted),
-                                  onPressed: () => setState(() {
-                                    if (qty <= 1) {
-                                      _cartQty.remove(id);
-                                      _cartNotes.remove(id);
-                                    } else {
-                                      _cartQty[id] = qty - 1;
-                                    }
-                                  }),
-                                ),
-                              if (qty > 0)
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
                                 Text(
-                                  '$qty',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15,
+                                  c,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight:
+                                        active ? FontWeight.w800 : FontWeight.w700,
+                                    color: active
+                                        ? Colors.white
+                                        : FoodBeerColors.espresso,
                                   ),
                                 ),
-                              IconButton(
-                                icon: const Icon(Icons.add_circle,
-                                    color: FoodBeerColors.terracotta, size: 28),
-                                onPressed: () => setState(() => _cartQty[id] = qty + 1),
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? Colors.white.withValues(alpha: 0.22)
+                                        : FoodBeerColors.cream,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    '$count',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w800,
+                                      color: active
+                                          ? Colors.white
+                                          : FoodBeerColors.muted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                for (int sIdx = 0; sIdx < sectionNames.length; sIdx++) ...[
+                  if (sIdx > 0) const SizedBox(height: 14),
+                  Container(
+                    key: _qrSectionKeys[sectionNames[sIdx]],
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 17,
+                          decoration: BoxDecoration(
+                            color: FoodBeerColors.terracotta,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            sectionNames[sIdx],
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w900,
+                              color: FoodBeerColors.espresso,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: FoodBeerColors.terracottaSoft,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            '${groupedMenu[sectionNames[sIdx]]!.length} món',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: FoodBeerColors.terracotta,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                  );
-                }),
+                  ),
+                  ...groupedMenu[sectionNames[sIdx]]!.map((m) {
+                    final id = m['id'].toString();
+                    final qty = _cartQty[id] ?? 0;
+                    final available = m['isAvailable'] != false;
+                    final img = ApiClient.resolveImageUrl(m['imageUrl']?.toString());
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: qty > 0 ? FoodBeerColors.terracotta : FoodBeerColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Container(
+                              width: 66,
+                              height: 66,
+                              color: FoodBeerColors.cream,
+                              child: img.isNotEmpty
+                                  ? Image.network(
+                                      img,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => const Icon(
+                                        Icons.restaurant_menu,
+                                        color: FoodBeerColors.subtle,
+                                      ),
+                                    )
+                                  : const Icon(Icons.restaurant_menu,
+                                      color: FoodBeerColors.subtle),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  (m['name'] ?? '').toString(),
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: FoodBeerColors.espresso,
+                                  ),
+                                ),
+                                if ((m['description'] ?? '').toString().isNotEmpty)
+                                  Text(
+                                    m['description'].toString(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 12, color: FoodBeerColors.muted),
+                                  ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${formatVnd(m['price'] as num)} / ${m['unit'] ?? 'Phần'}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                    color: FoodBeerColors.terracotta,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (!available)
+                            Container(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF3EFEA),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text(
+                                'Hết món',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: FoodBeerColors.subtle,
+                                ),
+                              ),
+                            )
+                          else
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (qty > 0)
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline,
+                                        color: FoodBeerColors.muted),
+                                    onPressed: () => setState(() {
+                                      if (qty <= 1) {
+                                        _cartQty.remove(id);
+                                        _cartNotes.remove(id);
+                                      } else {
+                                        _cartQty[id] = qty - 1;
+                                      }
+                                    }),
+                                  ),
+                                if (qty > 0)
+                                  Text(
+                                    '$qty',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                IconButton(
+                                  icon: const Icon(Icons.add_circle,
+                                      color: FoodBeerColors.terracotta, size: 28),
+                                  onPressed: () =>
+                                      setState(() => _cartQty[id] = qty + 1),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+                ],
               ] else ...[
                 // TAB HÓA ĐƠN & VIETQR
                 if (order == null)
@@ -1345,6 +1554,8 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
               ],
             ],
           ),
+          ),
+        ),
         ),
 
         // Thanh nổi Xem giỏ hàng (khi có món trong giỏ ở tab Chọn món)

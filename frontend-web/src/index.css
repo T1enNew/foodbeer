@@ -4,20 +4,17 @@
 
 @layer base {
   html {
-    font-size: 16.5px;
-  }
-
-  @media (min-width: 640px) {
-    html {
-      font-size: 17.5px;
-    }
+    font-size: 16px;
   }
 
   html,
   body {
     background-color: #faf7f2;
-    color: #231914;
-    font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #1c1613;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
@@ -35,7 +32,7 @@
 }
 
 .font-display {
-  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   letter-spacing: -0.02em;
 }
 
