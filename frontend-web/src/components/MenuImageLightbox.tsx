@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { formatVnd } from '@/lib/api';
 
@@ -57,10 +58,10 @@ export default function MenuImageLightbox({
 
   const activeSrc = gallery[imgIdx] || gallery[0];
 
-  return (
+  const modalNode = (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#18120E]/55 p-4 backdrop-blur-md sm:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#18120E]/55 p-4 backdrop-blur-md sm:p-6"
     >
       {/* Modal Editorial tối giản: ảnh tràn viền sang trọng + cột thông tin sạch tinh tế */}
       <div
@@ -176,4 +177,7 @@ export default function MenuImageLightbox({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalNode;
+  return createPortal(modalNode, document.body);
 }

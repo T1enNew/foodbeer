@@ -1238,6 +1238,9 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
 
   String _imageUrl = '';
   bool _showUrlField = false;
+  String? _openDropdown; // null | 'category' | 'unit'
+  bool _customCatMode = false;
+  bool _customUnitMode = false;
   bool _uploading = false;
   bool _saving = false;
   bool _requireConfirm = false;
@@ -1363,6 +1366,174 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
     }
   }
 
+  Widget _buildDropdownTrigger({
+    required String value,
+    required String placeholder,
+    required bool isOpen,
+    required VoidCallback onTap,
+  }) {
+    final hasVal = value.trim().isNotEmpty;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFAF8F5),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isOpen ? FoodBeerColors.espresso : FoodBeerColors.border,
+            width: isOpen ? 1.2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                hasVal ? value.trim() : placeholder,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: hasVal
+                      ? FoodBeerColors.espresso
+                      : FoodBeerColors.subtle,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            AnimatedRotation(
+              turns: isOpen ? 0.5 : 0,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 19,
+                color: FoodBeerColors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDropdownPanel({
+    required List<String> options,
+    required String selected,
+    required ValueChanged<String> onSelect,
+    required String addLabel,
+    required VoidCallback onAddCustom,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      constraints: const BoxConstraints(maxHeight: 220),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: FoodBeerColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (int i = 0; i < options.length; i++) ...[
+                if (i > 0)
+                  const Divider(height: 1, color: FoodBeerColors.borderSoft),
+                Builder(
+                  builder: (_) {
+                    final opt = options[i];
+                    final active = selected.trim() == opt;
+                    return InkWell(
+                      onTap: () => onSelect(opt),
+                      child: Container(
+                        width: double.infinity,
+                        color: active
+                            ? FoodBeerColors.terracottaSoft
+                                .withValues(alpha: 0.55)
+                            : Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                opt,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: active
+                                      ? FoodBeerColors.terracotta
+                                      : FoodBeerColors.espresso,
+                                ),
+                              ),
+                            ),
+                            if (active)
+                              const Icon(
+                                Icons.check_rounded,
+                                size: 17,
+                                color: FoodBeerColors.terracotta,
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const Divider(height: 1, color: FoodBeerColors.borderSoft),
+              InkWell(
+                onTap: onAddCustom,
+                child: Container(
+                  width: double.infinity,
+                  color: const Color(0xFFFAF8F5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.add_rounded,
+                        size: 17,
+                        color: FoodBeerColors.terracotta,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        addLabel,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: FoodBeerColors.terracotta,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   InputDecoration _fieldDeco(String hint, {String? suffix}) {
     return InputDecoration(
       hintText: hint,
@@ -1396,6 +1567,11 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
       'Mồi nhẹ & Khai vị',
       'Món Đặc Biệt',
       ...widget.existingCategories,
+    }.toList();
+
+    final units = <String>{
+      ..._quickUnits,
+      if (_unitCtrl.text.trim().isNotEmpty) _unitCtrl.text.trim(),
     }.toList();
 
     final resolvedImg = ApiClient.resolveImageUrl(_imageUrl);
@@ -1638,124 +1814,168 @@ class _MenuItemFormSheetState extends State<_MenuItemFormSheet> {
 
                     const SizedBox(height: 14),
 
-                    // 3. Danh mục + 1-row quick chips
-                    const _FormLabel('Danh mục *'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _catCtrl,
-                      onChanged: (_) => setState(() {}),
-                      style: const TextStyle(fontSize: 13.5),
-                      decoration: _fieldDeco('Chọn bên dưới hoặc tự nhập mới'),
-                    ),
-                    const SizedBox(height: 7),
-                    SizedBox(
-                      height: 32,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: cats.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 6),
-                        itemBuilder: (_, idx) {
-                          final c = cats[idx];
-                          final active = _catCtrl.text.trim() == c;
-                          return GestureDetector(
-                            onTap: () => setState(() => _catCtrl.text = c),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? FoodBeerColors.espresso
-                                    : const Color(0xFFFAF8F5),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: active
-                                      ? FoodBeerColors.espresso
-                                      : FoodBeerColors.border,
-                                ),
-                              ),
-                              child: Text(
-                                c,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: active
-                                      ? Colors.white
-                                      : FoodBeerColors.espresso,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(height: 14),
-
-                    // 4. Đơn vị tính + quick chips
-                    const _FormLabel('Đơn vị tính'),
-                    const SizedBox(height: 6),
+                    // 3. Danh mục & Đơn vị tính (2 dropdown gọn trên 1 hàng)
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SizedBox(
-                          width: 110,
-                          child: TextField(
-                            controller: _unitCtrl,
-                            onChanged: (_) => setState(() {}),
-                            style: const TextStyle(fontSize: 13.5),
-                            decoration: _fieldDeco('Đĩa'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
                         Expanded(
-                          child: SizedBox(
-                            height: 36,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: _quickUnits.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(width: 5),
-                              itemBuilder: (_, idx) {
-                                final u = _quickUnits[idx];
-                                final active = _unitCtrl.text.trim() == u;
-                                return GestureDetector(
-                                  onTap: () =>
-                                      setState(() => _unitCtrl.text = u),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: active
-                                          ? FoodBeerColors.terracottaSoft
-                                          : const Color(0xFFFAF8F5),
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(
-                                        color: active
-                                            ? FoodBeerColors.terracotta
-                                            : FoodBeerColors.border,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      u,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: active
-                                            ? FoodBeerColors.terracotta
-                                            : FoodBeerColors.muted,
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _FormLabel('Danh mục *'),
+                              const SizedBox(height: 6),
+                              if (_customCatMode)
+                                TextField(
+                                  controller: _catCtrl,
+                                  autofocus: true,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  onChanged: (_) => setState(() {}),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  decoration: _fieldDeco('Nhập danh mục...').copyWith(
+                                    suffixIcon: IconButton(
+                                      tooltip: 'Chọn từ danh sách',
+                                      onPressed: () {
+                                        setState(() {
+                                          _customCatMode = false;
+                                          if (_catCtrl.text.trim().isEmpty &&
+                                              cats.isNotEmpty) {
+                                            _catCtrl.text = cats.first;
+                                          }
+                                        });
+                                      },
+                                      icon: const Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 19,
+                                        color: FoodBeerColors.muted,
                                       ),
                                     ),
                                   ),
-                                );
-                              },
-                            ),
+                                )
+                              else
+                                _buildDropdownTrigger(
+                                  value: _catCtrl.text,
+                                  placeholder: 'Chọn danh mục',
+                                  isOpen: _openDropdown == 'category',
+                                  onTap: () {
+                                    FocusScope.of(context).unfocus();
+                                    setState(() {
+                                      _openDropdown =
+                                          _openDropdown == 'category'
+                                              ? null
+                                              : 'category';
+                                    });
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _FormLabel('Đơn vị'),
+                              const SizedBox(height: 6),
+                              if (_customUnitMode)
+                                TextField(
+                                  controller: _unitCtrl,
+                                  autofocus: true,
+                                  textCapitalization:
+                                      TextCapitalization.sentences,
+                                  onChanged: (_) => setState(() {}),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  decoration: _fieldDeco('Nhập đơn vị...').copyWith(
+                                    suffixIcon: IconButton(
+                                      tooltip: 'Chọn từ danh sách',
+                                      onPressed: () {
+                                        setState(() {
+                                          _customUnitMode = false;
+                                          if (_unitCtrl.text.trim().isEmpty) {
+                                            _unitCtrl.text = 'Đĩa';
+                                          }
+                                        });
+                                      },
+                                      icon: const Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 19,
+                                        color: FoodBeerColors.muted,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                _buildDropdownTrigger(
+                                  value: _unitCtrl.text,
+                                  placeholder: 'Đĩa',
+                                  isOpen: _openDropdown == 'unit',
+                                  onTap: () {
+                                    FocusScope.of(context).unfocus();
+                                    setState(() {
+                                      _openDropdown = _openDropdown == 'unit'
+                                          ? null
+                                          : 'unit';
+                                    });
+                                  },
+                                ),
+                            ],
                           ),
                         ),
                       ],
+                    ),
+
+                    // Dropdown sổ xuống mượt cho Danh mục hoặc Đơn vị
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: _openDropdown == 'category'
+                          ? _buildDropdownPanel(
+                              options: cats,
+                              selected: _catCtrl.text,
+                              onSelect: (val) {
+                                setState(() {
+                                  _catCtrl.text = val;
+                                  _openDropdown = null;
+                                });
+                              },
+                              addLabel: 'Thêm danh mục mới...',
+                              onAddCustom: () {
+                                setState(() {
+                                  _openDropdown = null;
+                                  _customCatMode = true;
+                                  _catCtrl.clear();
+                                });
+                              },
+                            )
+                          : _openDropdown == 'unit'
+                              ? _buildDropdownPanel(
+                                  options: units,
+                                  selected: _unitCtrl.text,
+                                  onSelect: (val) {
+                                    setState(() {
+                                      _unitCtrl.text = val;
+                                      _openDropdown = null;
+                                    });
+                                  },
+                                  addLabel: 'Tự nhập đơn vị khác...',
+                                  onAddCustom: () {
+                                    setState(() {
+                                      _openDropdown = null;
+                                      _customUnitMode = true;
+                                      _unitCtrl.clear();
+                                    });
+                                  },
+                                )
+                              : const SizedBox.shrink(),
                     ),
 
                     const SizedBox(height: 14),
