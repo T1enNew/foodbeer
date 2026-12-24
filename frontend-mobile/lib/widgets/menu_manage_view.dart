@@ -30,16 +30,34 @@ class MenuManageView extends StatefulWidget {
 }
 
 class _MenuManageViewState extends State<MenuManageView> {
+  static const int _pageSize = 10;
+
   final TextEditingController _searchCtrl = TextEditingController();
+  final ScrollController _scrollCtrl = ScrollController();
   String _search = '';
   String _selectedCat = 'ALL';
   String _statusFilter = 'ALL'; // ALL | AVAILABLE | SOLD_OUT
+  int _currentPage = 1;
   String? _busyId;
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _goToPage(int page, int totalPages) {
+    final next = page.clamp(1, totalPages);
+    if (next == _currentPage) return;
+    setState(() => _currentPage = next);
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.animateTo(
+        0,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Future<void> _toggleAvailable(Map<String, dynamic> item) async {
@@ -205,6 +223,16 @@ class _MenuManageViewState extends State<MenuManageView> {
       return true;
     }).toList();
 
+    final totalPages = filtered.isEmpty
+        ? 1
+        : ((filtered.length + _pageSize - 1) ~/ _pageSize);
+    final safePage = _currentPage.clamp(1, totalPages);
+    final startIdx = filtered.isEmpty ? 0 : (safePage - 1) * _pageSize;
+    final endIdx = (startIdx + _pageSize).clamp(0, filtered.length);
+    final pagedItems = filtered.isEmpty
+        ? const <dynamic>[]
+        : filtered.sublist(startIdx, endIdx);
+
     final statusIndex = _statusFilter == 'ALL'
         ? 0
         : _statusFilter == 'AVAILABLE'
@@ -215,6 +243,7 @@ class _MenuManageViewState extends State<MenuManageView> {
       color: FoodBeerColors.terracotta,
       onRefresh: widget.onRefresh,
       child: ListView(
+        controller: _scrollCtrl,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
         children: [
           // 1. KPI Summary Strip
@@ -279,7 +308,10 @@ class _MenuManageViewState extends State<MenuManageView> {
                         height: 42,
                         child: TextField(
                           controller: _searchCtrl,
-                          onChanged: (v) => setState(() => _search = v),
+                          onChanged: (v) => setState(() {
+                            _search = v;
+                            _currentPage = 1;
+                          }),
                           style: const TextStyle(
                             fontSize: 13.5,
                             color: FoodBeerColors.espresso,
@@ -301,7 +333,10 @@ class _MenuManageViewState extends State<MenuManageView> {
                                 ? IconButton(
                                     onPressed: () {
                                       _searchCtrl.clear();
-                                      setState(() => _search = '');
+                                      setState(() {
+                                        _search = '';
+                                        _currentPage = 1;
+                                      });
                                     },
                                     icon: const Icon(
                                       Icons.close_rounded,
@@ -376,6 +411,7 @@ class _MenuManageViewState extends State<MenuManageView> {
                           : idx == 1
                               ? 'AVAILABLE'
                               : 'SOLD_OUT';
+                      _currentPage = 1;
                     });
                   },
                 ),
@@ -397,7 +433,10 @@ class _MenuManageViewState extends State<MenuManageView> {
                       final count = isAll ? totalCount : (catCounts[key] ?? 0);
                       final active = _selectedCat == key;
                       return GestureDetector(
-                        onTap: () => setState(() => _selectedCat = key),
+                        onTap: () => setState(() {
+                          _selectedCat = key;
+                          _currentPage = 1;
+                        }),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           curve: Curves.easeOutCubic,
@@ -472,10 +511,13 @@ class _MenuManageViewState extends State<MenuManageView> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Hiển thị ${filtered.length} / $totalCount món',
+                  filtered.isEmpty
+                      ? '0 / $totalCount món'
+                      : 'Hiển thị ${startIdx + 1}–$endIdx / ${filtered.length} món',
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
                     color: FoodBeerColors.muted,
                   ),
                 ),
@@ -543,6 +585,7 @@ class _MenuManageViewState extends State<MenuManageView> {
                           _search = '';
                           _selectedCat = 'ALL';
                           _statusFilter = 'ALL';
+                          _currentPage = 1;
                         });
                       },
                       child: const Text('Xóa bộ lọc'),
@@ -551,8 +594,8 @@ class _MenuManageViewState extends State<MenuManageView> {
                 ],
               ),
             )
-          else
-            ...filtered.map((raw) {
+          else ...[
+            ...pagedItems.map((raw) {
               final item = raw as Map<String, dynamic>;
               final id = (item['id'] ?? '').toString();
               final available = item['isAvailable'] == true;
@@ -922,7 +965,124 @@ class _MenuManageViewState extends State<MenuManageView> {
                 ),
               );
             }),
+            if (totalPages > 1)
+              Container(
+                margin: const EdgeInsets.only(top: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: FoodBeerColors.border),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Trang $safePage / $totalPages',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: FoodBeerColors.muted,
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _PageNavBtn(
+                          icon: Icons.chevron_left_rounded,
+                          enabled: safePage > 1,
+                          onTap: () => _goToPage(safePage - 1, totalPages),
+                        ),
+                        const SizedBox(width: 6),
+                        for (int p = 1; p <= totalPages; p++)
+                          if (totalPages <= 5 ||
+                              p == 1 ||
+                              p == totalPages ||
+                              (p - safePage).abs() <= 1) ...[
+                            GestureDetector(
+                              onTap: () => _goToPage(p, totalPages),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 2),
+                                width: 32,
+                                height: 32,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: p == safePage
+                                      ? FoodBeerColors.espresso
+                                      : const Color(0xFFFAF8F5),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: p == safePage
+                                        ? FoodBeerColors.espresso
+                                        : FoodBeerColors.border,
+                                  ),
+                                ),
+                                child: Text(
+                                  '$p',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                    color: p == safePage
+                                        ? Colors.white
+                                        : FoodBeerColors.espresso,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        const SizedBox(width: 6),
+                        _PageNavBtn(
+                          icon: Icons.chevron_right_rounded,
+                          enabled: safePage < totalPages,
+                          onTap: () => _goToPage(safePage + 1, totalPages),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _PageNavBtn extends StatelessWidget {
+  final IconData icon;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  const _PageNavBtn({
+    required this.icon,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1.0 : 0.35,
+        child: Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: const Color(0xFFFAF8F5),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: FoodBeerColors.border),
+          ),
+          child: Icon(icon, size: 18, color: FoodBeerColors.espresso),
+        ),
       ),
     );
   }

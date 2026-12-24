@@ -45,6 +45,9 @@ export default function MenuManagementModule({
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'AVAILABLE' | 'OUT'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState('Tất cả');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const tableCardRef = useRef<HTMLDivElement | null>(null);
 
   // Inline chỉnh giá (Admin chỉnh cả Giá bán + Giá vốn COGS; Manager chỉnh Giá bán)
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
@@ -125,6 +128,44 @@ export default function MenuManagementModule({
   }, [menuItems, categoryFilter, statusFilter, search]);
 
   const statusIdx = statusFilter === 'ALL' ? 0 : statusFilter === 'AVAILABLE' ? 1 : 2;
+
+  // Reset về trang 1 khi thay đổi bộ lọc hoặc số món/trang
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, categoryFilter, pageSize]);
+
+  const totalItems = filteredItems.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = totalItems === 0 ? 0 : (safePage - 1) * pageSize;
+  const endIdx = Math.min(startIdx + pageSize, totalItems);
+  const paginatedItems = useMemo(
+    () => filteredItems.slice(startIdx, endIdx),
+    [filteredItems, startIdx, endIdx],
+  );
+
+  const pageNumbers = useMemo<(number | 'ellipsis')[]>(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: (number | 'ellipsis')[] = [1];
+    if (safePage > 3) pages.push('ellipsis');
+    const from = Math.max(2, safePage - 1);
+    const to = Math.min(totalPages - 1, safePage + 1);
+    for (let p = from; p <= to; p++) pages.push(p);
+    if (safePage < totalPages - 2) pages.push('ellipsis');
+    pages.push(totalPages);
+    return pages;
+  }, [safePage, totalPages]);
+
+  const goToPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(nextPage, totalPages));
+    if (clamped === safePage) return;
+    setPage(clamped);
+    requestAnimationFrame(() => {
+      tableCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
 
   const toggleAvailability = async (item: any) => {
     if (!canEdit) return;
@@ -228,10 +269,10 @@ export default function MenuManagementModule({
   );
 
   const gridColsClass = isAdmin
-    ? 'lg:grid-cols-[minmax(0,2.2fr)_minmax(0,0.95fr)_130px_130px_96px_118px_196px]'
+    ? 'lg:grid-cols-[minmax(0,2.2fr)_minmax(0,0.95fr)_154px_126px_92px_118px_196px]'
     : canEdit
-    ? 'lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_145px_124px_196px]'
-    : 'lg:grid-cols-[minmax(0,2.6fr)_minmax(0,1.1fr)_150px_126px]';
+    ? 'lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_160px_124px_196px]'
+    : 'lg:grid-cols-[minmax(0,2.6fr)_minmax(0,1.1fr)_160px_126px]';
 
   return (
     <div className="animate-panel-in space-y-4">
@@ -291,7 +332,10 @@ export default function MenuManagementModule({
       </div>
 
       {/* 2. KHỐI BẢNG THỰC ĐƠN LIỀN MẠCH (TÌM KIẾM + LỌC TRẠNG THÁI TRƯỢT + DANH MỤC 1 HÀNG + DANH SÁCH) */}
-      <div className="overflow-hidden rounded-xl border border-[#EAE2D7] bg-white shadow-sm">
+      <div
+        ref={tableCardRef}
+        className="overflow-hidden rounded-xl border border-[#EAE2D7] bg-white shadow-sm"
+      >
         {/* Thanh công cụ hàng 1: Tìm kiếm + Sliding Status Filter + Nút Thêm món */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE8DF] px-4 py-3.5 sm:px-5">
           <div className="flex flex-1 flex-wrap items-center gap-2.5">
@@ -316,7 +360,7 @@ export default function MenuManagementModule({
             </div>
 
             {/* Thanh lọc trạng thái trượt mượt 60fps */}
-            <div className="relative grid h-9 w-full grid-cols-3 rounded-lg border border-[#E6DDD1] bg-[#F3ECE1]/80 p-0.5 sm:w-[270px]">
+            <div className="relative grid h-9 w-full grid-cols-3 rounded-lg border border-[#E6DDD1] bg-[#F3ECE1]/80 p-0.5 sm:w-[336px]">
               <div
                 aria-hidden="true"
                 style={{
@@ -327,24 +371,34 @@ export default function MenuManagementModule({
               />
               {(
                 [
-                  { id: 'ALL', label: `Tất cả (${stats.total})` },
-                  { id: 'AVAILABLE', label: `Đang bán (${stats.available})` },
-                  { id: 'OUT', label: `Hết (${stats.out})` },
+                  { id: 'ALL', label: 'Tất cả', count: stats.total },
+                  { id: 'AVAILABLE', label: 'Đang bán', count: stats.available },
+                  { id: 'OUT', label: 'Tạm hết', count: stats.out },
                 ] as const
-              ).map((st) => (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => setStatusFilter(st.id)}
-                  className={`relative z-10 rounded-md px-1.5 text-[11.5px] font-semibold transition-colors ${
-                    statusFilter === st.id
-                      ? 'text-[#1C1613]'
-                      : 'text-[#6B5B51] hover:text-[#1C1613]'
-                  }`}
-                >
-                  {st.label}
-                </button>
-              ))}
+              ).map((st) => {
+                const active = statusFilter === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setStatusFilter(st.id)}
+                    className={`relative z-10 flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'text-[#1C1613]'
+                        : 'text-[#6B5B51] hover:text-[#1C1613]'
+                    }`}
+                  >
+                    <span>{st.label}</span>
+                    <span
+                      className={`tabular-nums text-[11px] ${
+                        active ? 'text-[#8A796E]' : 'text-[#9A897D]'
+                      }`}
+                    >
+                      ({st.count})
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -437,7 +491,7 @@ export default function MenuManagementModule({
             >
               <span>Món ăn / Đồ uống</span>
               <span>Danh mục</span>
-              <span className="text-right">Giá bán</span>
+              <span className="text-right lg:pr-[50px]">Giá bán</span>
               {isAdmin && <span className="text-right">Giá vốn</span>}
               {isAdmin && <span className="text-right">Biên lãi</span>}
               <span className="text-center">Trạng thái</span>
@@ -445,7 +499,7 @@ export default function MenuManagementModule({
             </div>
 
             <div className="divide-y divide-[#F2EAE0]">
-              {filteredItems.map((m) => {
+              {paginatedItems.map((m) => {
                 const priceNum = Number(m.price) || 0;
                 const cogsNum = Number(m.costCogs) || 0;
                 const margin =
@@ -520,11 +574,11 @@ export default function MenuManagementModule({
                           />
                         </div>
                       ) : (
-                        <div className="text-right tabular-nums">
+                        <div className="inline-flex items-baseline justify-end gap-1 tabular-nums">
                           <span className="text-[13.5px] font-semibold text-[#C84314]">
                             {formatVnd(priceNum)}
                           </span>
-                          <span className="ml-1 text-[11px] text-[#9A897D]">
+                          <span className="w-[46px] shrink-0 truncate text-left text-[11px] text-[#9A897D]">
                             /{m.unit || 'Phần'}
                           </span>
                         </div>
@@ -696,6 +750,86 @@ export default function MenuManagementModule({
                   </div>
                 );
               })}
+            </div>
+
+            {/* Thanh phân trang gọn sắc */}
+            <div className="flex flex-col items-center justify-between gap-3 border-t border-[#EFE8DF] bg-[#FDFBF8] px-4 py-3 sm:flex-row sm:px-5">
+              <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-[#7A6A5F] sm:justify-start">
+                <span className="tabular-nums">
+                  Hiển thị{' '}
+                  <strong className="font-semibold text-[#1C1613]">
+                    {startIdx + 1}–{endIdx}
+                  </strong>{' '}
+                  trên{' '}
+                  <strong className="font-semibold text-[#1C1613]">{totalItems}</strong> món
+                </span>
+
+                <div className="inline-flex items-center gap-1 rounded-lg border border-[#E6DDD1] bg-white p-0.5">
+                  {[10, 20, 50].map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      onClick={() => setPageSize(size)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums transition ${
+                        pageSize === size
+                          ? 'bg-[#1C1613] text-white'
+                          : 'text-[#6B5B51] hover:text-[#1C1613]'
+                      }`}
+                    >
+                      {size}
+                    </button>
+                  ))}
+                  <span className="pr-1.5 text-[11px] text-[#9A897D]">/ trang</span>
+                </div>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={safePage <= 1}
+                    onClick={() => goToPage(safePage - 1)}
+                    aria-label="Trang trước"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2D8CA] bg-white text-[#5C4F46] transition hover:border-[#1C1613] hover:text-[#1C1613] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+
+                  {pageNumbers.map((p, idx) =>
+                    p === 'ellipsis' ? (
+                      <span
+                        key={`ellipsis-${idx}`}
+                        className="flex h-8 w-7 items-center justify-center text-xs text-[#9A897D]"
+                      >
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => goToPage(p)}
+                        className={`flex h-8 min-w-[32px] items-center justify-center rounded-lg px-2 text-xs font-semibold tabular-nums transition ${
+                          p === safePage
+                            ? 'bg-[#1C1613] text-white shadow-sm'
+                            : 'border border-transparent text-[#5C4F46] hover:border-[#E2D8CA] hover:bg-white hover:text-[#1C1613]'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ),
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={safePage >= totalPages}
+                    onClick={() => goToPage(safePage + 1)}
+                    aria-label="Trang sau"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2D8CA] bg-white text-[#5C4F46] transition hover:border-[#1C1613] hover:text-[#1C1613] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
             </div>
           </>
         )}

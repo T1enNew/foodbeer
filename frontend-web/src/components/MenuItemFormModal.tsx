@@ -37,14 +37,6 @@ const DEFAULT_CATEGORIES = [
 
 const QUICK_UNITS = ['Đĩa', 'Phần', 'Ly', 'Lon', 'Chai', 'Nồi', 'Mẹt', 'Tháp'];
 
-const SAMPLE_IMAGES = [
-  { label: 'Nướng', url: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=600&q=80' },
-  { label: 'Hải sản', url: 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=600&q=80' },
-  { label: 'Lẩu', url: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600&q=80' },
-  { label: 'Bia', url: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=600&q=80' },
-  { label: 'Mồi', url: 'https://images.unsplash.com/photo-1576107232684-1279f390859f?w=600&q=80' },
-];
-
 export default function MenuItemFormModal({
   token,
   showCogs,
@@ -74,13 +66,13 @@ export default function MenuItemFormModal({
   const [catActiveIdx, setCatActiveIdx] = useState(-1);
   const [unitOpen, setUnitOpen] = useState(false);
   const [unitTyping, setUnitTyping] = useState(false);
-  const [sampleOpen, setSampleOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const catBoxRef = useRef<HTMLDivElement | null>(null);
   const catInputRef = useRef<HTMLInputElement | null>(null);
+  const catWasOpenOnDown = useRef(false);
   const unitBoxRef = useRef<HTMLDivElement | null>(null);
   const unitInputRef = useRef<HTMLInputElement | null>(null);
-  const sampleBoxRef = useRef<HTMLDivElement | null>(null);
+  const unitWasOpenOnDown = useRef(false);
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
@@ -96,16 +88,12 @@ export default function MenuItemFormModal({
         setUnitOpen(false);
         setUnitTyping(false);
       }
-      if (sampleBoxRef.current && !sampleBoxRef.current.contains(target)) {
-        setSampleOpen(false);
-      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (catOpen || unitOpen || sampleOpen) {
+        if (catOpen || unitOpen) {
           setCatOpen(false);
           setUnitOpen(false);
-          setSampleOpen(false);
         } else {
           onClose();
         }
@@ -118,7 +106,7 @@ export default function MenuItemFormModal({
       document.removeEventListener('mousedown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [catOpen, unitOpen, sampleOpen, onClose]);
+  }, [catOpen, unitOpen, onClose]);
 
   const handleFileUpload = async (file: File | undefined | null) => {
     if (!file) return;
@@ -171,9 +159,6 @@ export default function MenuItemFormModal({
     if (!unitTyping || !q) return QUICK_UNITS;
     return QUICK_UNITS.filter((u) => u.toLowerCase().includes(q));
   }, [unit, unitTyping]);
-
-  const activeSampleLabel =
-    SAMPLE_IMAGES.find((img) => img.url === imageUrl)?.label || '';
 
   const priceNum = Math.max(0, price || 0);
   const cogsNum = Math.max(0, costCogs || 0);
@@ -350,71 +335,6 @@ export default function MenuItemFormModal({
                   </button>
                 )}
               </div>
-
-              {/* Dropdown chọn ảnh mẫu nhanh gọn gàng */}
-              <div ref={sampleBoxRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCatOpen(false);
-                    setUnitOpen(false);
-                    setSampleOpen((v) => !v);
-                  }}
-                  className={`flex h-9 w-full items-center justify-between rounded-lg border px-3 text-xs font-medium transition ${
-                    sampleOpen
-                      ? 'border-[#1C1613] bg-white text-[#1C1613] ring-2 ring-[#1C1613]/10'
-                      : 'border-[#E2D8CA] bg-[#FAF7F2] text-[#5C4F46] hover:border-[#C7B9A8] hover:bg-white'
-                  }`}
-                >
-                  <span className="truncate">
-                    {activeSampleLabel ? `Ảnh mẫu: ${activeSampleLabel}` : 'Chọn ảnh mẫu nhanh...'}
-                  </span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 shrink-0 text-[#7A6A5F] transition-transform duration-200 ${
-                      sampleOpen ? 'rotate-180 text-[#1C1613]' : ''
-                    }`}
-                  />
-                </button>
-
-                <div
-                  className={`absolute left-0 right-0 top-full z-30 mt-1 origin-top overflow-hidden rounded-xl border border-[#E5DBD0] bg-white shadow-lg shadow-[#18120E]/10 transition-all duration-150 ease-out ${
-                    sampleOpen
-                      ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
-                      : 'pointer-events-none -translate-y-1 scale-[0.98] opacity-0'
-                  }`}
-                >
-                  <div className="p-1">
-                    {SAMPLE_IMAGES.map((img) => {
-                      const selected = imageUrl === img.url;
-                      return (
-                        <button
-                          key={img.label}
-                          type="button"
-                          onClick={() => {
-                            setImageUrl(img.url);
-                            setSampleOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors ${
-                            selected
-                              ? 'bg-[#FCECE4] font-semibold text-[#DC531F]'
-                              : 'font-medium text-[#3A2E28] hover:bg-[#FAF7F2]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 truncate">
-                            <img
-                              src={img.url}
-                              alt={img.label}
-                              className="h-6 w-6 rounded object-cover"
-                            />
-                            <span>{img.label}</span>
-                          </span>
-                          {selected && <Check className="h-3.5 w-3.5 shrink-0 text-[#DC531F]" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
             </div>
 
             {/* CỘT PHẢI (8/12): Thông tin món có phân cấp gọn gàng */}
@@ -442,11 +362,22 @@ export default function MenuItemFormModal({
                       ref={catInputRef}
                       required
                       value={category}
+                      onMouseDown={() => {
+                        catWasOpenOnDown.current = catOpen;
+                      }}
                       onFocus={() => {
                         setUnitOpen(false);
-                        setSampleOpen(false);
                         setCatOpen(true);
                         setCatActiveIdx(-1);
+                      }}
+                      onClick={() => {
+                        if (catWasOpenOnDown.current) {
+                          setCatOpen(false);
+                          setCatTyping(false);
+                        } else if (!catOpen) {
+                          setUnitOpen(false);
+                            setCatOpen(true);
+                        }
                       }}
                       onChange={(e) => {
                         setCategory(e.target.value);
@@ -502,11 +433,16 @@ export default function MenuItemFormModal({
                       type="button"
                       tabIndex={-1}
                       aria-label="Mở danh sách danh mục"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
+                        if (catOpen) {
+                          setCatOpen(false);
+                          setCatTyping(false);
+                          return;
+                        }
                         setUnitOpen(false);
-                        setSampleOpen(false);
                         setCatTyping(false);
-                        setCatOpen((v) => !v);
+                        setCatOpen(true);
                         catInputRef.current?.focus();
                       }}
                       className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[#7A6A5F] transition hover:bg-[#EFE7DC] hover:text-[#1C1613]"
@@ -579,10 +515,21 @@ export default function MenuItemFormModal({
                     <input
                       ref={unitInputRef}
                       value={unit}
+                      onMouseDown={() => {
+                        unitWasOpenOnDown.current = unitOpen;
+                      }}
                       onFocus={() => {
                         setCatOpen(false);
-                        setSampleOpen(false);
                         setUnitOpen(true);
+                      }}
+                      onClick={() => {
+                        if (unitWasOpenOnDown.current) {
+                          setUnitOpen(false);
+                          setUnitTyping(false);
+                        } else if (!unitOpen) {
+                          setCatOpen(false);
+                            setUnitOpen(true);
+                        }
                       }}
                       onChange={(e) => {
                         setUnit(e.target.value);
@@ -601,11 +548,16 @@ export default function MenuItemFormModal({
                       type="button"
                       tabIndex={-1}
                       aria-label="Mở danh sách đơn vị"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
+                        if (unitOpen) {
+                          setUnitOpen(false);
+                          setUnitTyping(false);
+                          return;
+                        }
                         setCatOpen(false);
-                        setSampleOpen(false);
                         setUnitTyping(false);
-                        setUnitOpen((v) => !v);
+                        setUnitOpen(true);
                         unitInputRef.current?.focus();
                       }}
                       className="absolute right-1 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[#7A6A5F] transition hover:bg-[#EFE7DC] hover:text-[#1C1613]"
