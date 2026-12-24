@@ -54,7 +54,7 @@ function GlobalSessionGuard() {
         const cur = getStoredSession();
         if (cur && cur.user.id === claim.userId) {
           evictInternal(
-            'Tài khoản đã được mở ở một tab trình duyệt khác. Mỗi tài khoản chỉ dùng tối đa 1 tab Web.',
+            'Tài khoản đã được đăng nhập ở một tab khác. Phiên này đã tự động đăng xuất.',
           );
         }
       } else if (claim.scope === 'CUSTOMER') {

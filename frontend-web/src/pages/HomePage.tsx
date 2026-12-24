@@ -24,6 +24,7 @@ import { API_URL, apiFetch, formatVnd, getCustomerSession, StoredCustomerSession
 import { PublicZoneSpace } from '@/components/ReservationSection';
 import MenuImageLightbox from '@/components/MenuImageLightbox';
 import ModernCarousel from '@/components/ModernCarousel';
+import SiteFooter from '@/components/SiteFooter';
 
 interface MenuItem {
   id: string;
@@ -893,84 +894,8 @@ export default function HomePage() {
         />
       )}
 
-      {/* FOOTER HIỆN ĐẠI, GỌN ĐẸP TRÊN CẢ MOBILE & DESKTOP */}
-      <footer className="mt-6 border-t border-[#2A211C] bg-[#18120E] text-white">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:px-5">
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <Link to="/" className="inline-block">
-                <span className="font-hand text-3xl font-bold text-white">
-                  FoodBeer<span className="text-[#DC531F]">.</span>
-                </span>
-              </Link>
-              <p className="mt-2.5 max-w-sm text-xs leading-relaxed text-white/65">
-                Không gian bia thủ công &amp; bếp nướng than hoa giữa trung tâm Quận 1 — phục vụ
-                tận tâm cho mọi buổi gặp gỡ bạn bè, gia đình và tiệc công ty.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-6 sm:gap-8 lg:col-span-7">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
-                  Khám phá
-                </div>
-                <ul className="mt-3 space-y-2.5 text-xs font-medium text-white/80">
-                  <li>
-                    <Link to="/menu" className="transition hover:text-white">
-                      Thực đơn đầy đủ
-                    </Link>
-                  </li>
-                  <li>
-                    <Link to="/space" className="transition hover:text-white">
-                      Không gian quán
-                    </Link>
-                  </li>
-                  <li>
-                    <Link to="/booking" className="transition hover:text-white">
-                      Đặt bàn trực tuyến
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
-                      to={memberSession ? '/member' : '/login'}
-                      className="transition hover:text-white"
-                    >
-                      {memberSession ? 'Hội viên & Tích điểm' : 'Đăng nhập / Hội viên'}
-                    </Link>
-                  </li>
-                  <li>
-                    <Link to="/scan" className="transition hover:text-white">
-                      Quét QR gọi món
-                    </Link>
-                  </li>
-                </ul>
-              </div>
-
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/45">
-                  Liên hệ
-                </div>
-                <ul className="mt-3 space-y-2.5 text-xs text-white/75">
-                  <li>128 Nguyễn Huệ, Quận 1, TP.HCM</li>
-                  <li>Mở cửa: 10:00 – 23:30</li>
-                  <li>
-                    <a href="tel:0909888666" className="font-semibold text-[#F4A07B] hover:underline">
-                      Hotline: 0909 888 666
-                    </a>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-white/10 pt-5 text-[11.5px] text-white/45 sm:flex-row sm:items-center">
-            <span>© {new Date().getFullYear()} FoodBeer Craft Beer &amp; Kitchen.</span>
-            <Link to={memberSession ? '/member' : '/login'} className="transition hover:text-white">
-              {memberSession ? 'Tài khoản Hội viên →' : 'Đăng nhập →'}
-            </Link>
-          </div>
-        </div>
-      </footer>
+      {/* FOOTER DOANH NGHIỆP CHUYÊN NGHIỆP */}
+      <SiteFooter />
     </div>
   );
 }

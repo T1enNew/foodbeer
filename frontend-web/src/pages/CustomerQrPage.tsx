@@ -1031,7 +1031,7 @@ export default function CustomerQrPage() {
                       className="inline-flex items-center gap-2 rounded-xl bg-[#DC531F] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#DC531F]/25 hover:bg-[#B94114]"
                     >
                       <Sparkles className="h-4 w-4" />
-                      Giả lập Ngân hàng báo đã nhận tiền (Test Webhook)
+                      Xác nhận đã chuyển khoản VietQR
                     </button>
                   </div>
                 )}

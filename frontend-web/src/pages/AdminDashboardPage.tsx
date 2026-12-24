@@ -184,7 +184,7 @@ export default function AdminDashboardPage() {
         body: JSON.stringify(newUser),
       });
       setNewUser({ username: '', password: '123456', fullName: '', role: 'STAFF' });
-      flash('Đã tạo tài khoản phân quyền RBAC mới!');
+      flash('Đã tạo tài khoản nhân sự mới!');
       loadAll();
     } catch (err: any) {
       flash(err.message);
@@ -247,7 +247,7 @@ export default function AdminDashboardPage() {
     { id: 'revenue', label: 'Dashboard Doanh thu & Lãi', shortLabel: 'Doanh thu', icon: BarChart3 },
     { id: 'report', label: 'Thống kê Ngày & Giao dịch', shortLabel: 'Báo cáo', icon: Receipt },
     { id: 'cogs', label: 'Quản lý Thực đơn', shortLabel: 'Thực đơn', icon: UtensilsCrossed },
-    { id: 'rbac', label: 'Tài khoản & Phân quyền', shortLabel: 'RBAC', icon: Users },
+    { id: 'rbac', label: 'Tài khoản & Phân quyền', shortLabel: 'Tài khoản', icon: Users },
     { id: 'master', label: 'VietQR & Mã QR Bàn', shortLabel: 'VietQR', icon: CreditCard },
     { id: 'audit', label: 'Audit Log & Hệ thống', shortLabel: 'Audit', icon: ShieldCheck },
   ];
@@ -528,7 +528,7 @@ export default function AdminDashboardPage() {
 
                   <div className="lg:col-span-6">
                     <DonutChartCard
-                      title="Phân bổ Tài khoản Nhân sự (RBAC)"
+                      title="Phân bổ Tài khoản Nhân sự"
                       subtitle={`${activeUsersCount}/${users.length} tài khoản đang hoạt động • ${tables.length} bàn trong ${zones.length} khu vực`}
                       centerValue={`${users.length}`}
                       centerLabel="Tài khoản"
@@ -682,7 +682,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="font-semibold text-[#5E4E45]">Vai trò (Role RBAC)</label>
+                    <label className="font-semibold text-[#5E4E45]">Vai trò</label>
                     <select
                       value={newUser.role}
                       onChange={(e) => setNewUser({ ...newUser, role: e.target.value as any })}

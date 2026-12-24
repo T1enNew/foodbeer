@@ -1783,7 +1783,7 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
                             child: Text(
                               _paying
                                   ? 'Đang xác nhận...'
-                                  : 'Giả lập đã chuyển cọc ${formatVnd(deposit)}',
+                                  : 'Xác nhận đã chuyển cọc ${formatVnd(deposit)}',
                               style:
                                   const TextStyle(fontWeight: FontWeight.w600),
                             ),

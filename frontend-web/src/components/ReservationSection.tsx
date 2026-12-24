@@ -693,7 +693,7 @@ export default function ReservationSection({
                     <CheckCircle2 className="h-4 w-4" />
                     {payingDeposit
                       ? 'Đang xác nhận VietQR...'
-                      : `Giả lập đã chuyển cọc ${formatVnd(res.depositAmount)}`}
+                      : `Xác nhận đã chuyển cọc ${formatVnd(res.depositAmount)}`}
                   </button>
                 </div>
               </div>

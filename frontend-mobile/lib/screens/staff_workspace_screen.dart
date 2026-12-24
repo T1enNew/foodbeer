@@ -294,7 +294,7 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
         'floor': ['Sơ đồ Bàn phục vụ', 'Mở bàn, Order hộ, Tạm tính & Thu tiền'],
         'reservations': ['Lịch đón khách đặt bàn', 'Check-in khách đến & xem món đặt trước'],
         'alerts': ['Xác nhận & Gọi hỗ trợ', 'Duyệt món giá cao & yêu cầu từ bàn'],
-        'menu': ['Tra cứu Thực đơn', 'Xem giá bán, hình ảnh & tình trạng món (chỉ xem)'],
+        'menu': ['Tra cứu Thực đơn', 'Xem giá bán, hình ảnh & tình trạng món'],
         'shifts': ['Lịch ca của tôi', 'Ca trực được Quản lý phân công'],
       };
       final meta = titles[_activeModule] ?? ['Phục vụ', ''];

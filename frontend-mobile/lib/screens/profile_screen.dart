@@ -23,7 +23,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Map<String, List<String>> _rolePerms = {
     'ADMIN': [
       'Xem Dashboard Doanh thu, Giá vốn (COGS) & Biên lợi nhuận',
-      'Quản lý tài khoản nhân sự, tạo và khóa quyền truy cập RBAC',
+      'Quản lý tài khoản và phân quyền nhân sự',
       'Thêm, sửa, xóa món ăn và cài đặt giá vốn COGS',
       'Quản lý bàn, cấu hình ngân hàng VietQR & Nhật ký kiểm toán (Audit Log)',
     ],

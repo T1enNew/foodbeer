@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ArrowLeft, Award, Crown, Shield, UserPlus } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Award, UserPlus } from 'lucide-react';
 import {
   apiFetch,
   consumeKickedNotice,
@@ -35,7 +35,8 @@ export default function LoginPage() {
     if (notice) setKickedNotice(notice);
   }, []);
 
-  const handleUnifiedLogin = async (idVal = identifier, passVal = password) => {
+  const handleUnifiedLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
     setLoading(true);
     setError('');
     setKickedNotice(null);
@@ -43,8 +44,8 @@ export default function LoginPage() {
       const res = await apiFetch<any>('/auth/unified-login', {
         method: 'POST',
         body: JSON.stringify({
-          identifier: idVal.trim(),
-          password: passVal,
+          identifier: identifier.trim(),
+          password,
           platform: 'WEB',
         }),
       });
@@ -66,8 +67,8 @@ export default function LoginPage() {
         saveStoredSession(staffSession);
         navigate(routeForRole(res.user.role), { replace: true });
       }
-    } catch (e: any) {
-      setError(e.message || 'Đăng nhập thất bại');
+    } catch (err: any) {
+      setError(err.message || 'Đăng nhập thất bại');
     } finally {
       setLoading(false);
     }
@@ -109,18 +110,13 @@ export default function LoginPage() {
           to="/"
           className="mb-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#8A796E] transition hover:text-[#DC531F]"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Về trang chủ quán
+          <ArrowLeft className="h-3.5 w-3.5" /> Về trang chủ
         </Link>
 
         <div className="font-hand text-4xl font-bold leading-none text-[#DC531F]">FoodBeer.</div>
         <h1 className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em] text-[#1C1613]">
-          {mode === 'LOGIN' ? 'Đăng nhập FoodBeer' : 'Đăng ký Thành viên'}
+          {mode === 'LOGIN' ? 'Đăng nhập' : 'Đăng ký Thành viên'}
         </h1>
-        <p className="mt-1 text-xs leading-relaxed text-[#6B5B51]">
-          {mode === 'LOGIN'
-            ? 'Dùng chung cho cả Hội viên tích điểm (nhập SĐT) và Nhân sự quán (nhập tài khoản). Hệ thống tự đưa bạn vào đúng giao diện.'
-            : 'Tạo thẻ Hội viên miễn phí bằng SĐT để nhận ngay +10 điểm chào mừng, tích điểm hóa đơn & đổi Voucher.'}
-        </p>
 
         {/* Thanh chuyển Đăng nhập / Đăng ký Hội viên */}
         <div className="relative mt-5 grid grid-cols-2 rounded-lg bg-[#F3ECE1] p-1">
@@ -172,13 +168,7 @@ export default function LoginPage() {
         )}
 
         {mode === 'LOGIN' ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleUnifiedLogin();
-            }}
-            className="mt-5 space-y-3.5"
-          >
+          <form onSubmit={handleUnifiedLogin} className="mt-5 space-y-3.5">
             <div>
               <label className="text-xs font-medium text-[#5C4F46]">
                 Số điện thoại hoặc Tài khoản
@@ -187,7 +177,7 @@ export default function LoginPage() {
                 required
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="VD: 0909888666 hoặc manager"
+                placeholder="Nhập số điện thoại hoặc tên đăng nhập"
                 className="mt-1 h-10 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] px-3.5 text-sm text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
               />
             </div>
@@ -199,7 +189,7 @@ export default function LoginPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu..."
+                placeholder="Nhập mật khẩu"
                 className="mt-1 h-10 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] px-3.5 text-sm text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
               />
             </div>
@@ -211,10 +201,6 @@ export default function LoginPage() {
             >
               {loading ? 'Đang xác thực...' : 'Đăng nhập'}
             </button>
-
-            <p className="text-center text-[11px] text-[#8A796E]">
-              Giới hạn tối đa <b>1 tab Web</b> + <b>1 App</b> cho mỗi tài khoản.
-            </p>
           </form>
         ) : (
           <form onSubmit={handleRegisterMember} className="mt-5 space-y-3.5">
@@ -224,7 +210,7 @@ export default function LoginPage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="VD: Nguyễn Minh Quân"
+                placeholder="Nguyễn Văn A"
                 className="mt-1 h-10 w-full rounded-lg border border-[#E2D8CA] bg-[#FAF7F2] px-3.5 text-sm text-[#1C1613] outline-none transition focus:border-[#1C1613] focus:bg-white"
               />
             </div>
@@ -263,43 +249,6 @@ export default function LoginPage() {
               {loading ? 'Đang tạo thẻ...' : 'Tạo thẻ Thành viên (+10 điểm)'}
             </button>
           </form>
-        )}
-
-        {mode === 'LOGIN' && (
-          <div className="mt-6 border-t border-[#EFE8DF] pt-4">
-            <div className="mb-2.5 text-center text-[11px] font-medium text-[#8A796E]">
-              Truy cập nhanh tài khoản Demo nội bộ (MK: 123456)
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleUnifiedLogin('manager', '123456')}
-                className="flex items-center gap-2 rounded-xl border border-[#EAE2D7] bg-[#FAF7F2] p-2.5 text-left transition hover:border-[#DC531F]"
-              >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FCECE4] text-[#DC531F]">
-                  <Shield className="h-3.5 w-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-[#1C1613]">Quản lý</div>
-                  <div className="truncate text-[10px] text-[#8A796E]">manager</div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleUnifiedLogin('admin', '123456')}
-                className="flex items-center gap-2 rounded-xl border border-[#EAE2D7] bg-[#FAF7F2] p-2.5 text-left transition hover:border-[#1C1613]"
-              >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#1C1613] text-white">
-                  <Crown className="h-3.5 w-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-[#1C1613]">Chủ quán</div>
-                  <div className="truncate text-[10px] text-[#8A796E]">admin</div>
-                </div>
-              </button>
-            </div>
-          </div>
         )}
       </div>
     </div>

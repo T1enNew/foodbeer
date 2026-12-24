@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { API_URL, apiFetch } from '@/lib/api';
 import { PublicZoneSpace } from '@/components/ReservationSection';
+import SiteFooter from '@/components/SiteFooter';
 
 interface SpaceShowcaseItem {
   id: string;
@@ -435,6 +436,8 @@ export default function SpacePage() {
           </div>
         </section>
       </main>
+
+      <SiteFooter />
 
       {/* Lightbox phóng to ảnh không gian */}
       {lightboxSpace &&

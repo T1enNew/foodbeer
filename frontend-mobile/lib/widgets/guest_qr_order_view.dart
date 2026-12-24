@@ -1535,7 +1535,7 @@ class _GuestQrOrderViewState extends State<GuestQrOrderView> {
                               ),
                               icon: const Icon(Icons.qr_code_2_rounded, size: 18),
                               label: Text(
-                                'Giả lập thanh toán VietQR (${formatVnd(order['total'] as num)})',
+                                'Xác nhận thanh toán VietQR (${formatVnd(order['total'] as num)})',
                               ),
                               style: FilledButton.styleFrom(
                                 backgroundColor: FoodBeerColors.emerald,

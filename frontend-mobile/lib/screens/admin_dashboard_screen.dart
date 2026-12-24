@@ -228,7 +228,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     initialValue: role,
-                    decoration: const InputDecoration(labelText: 'Vai trò RBAC'),
+                    decoration: const InputDecoration(labelText: 'Vai trò'),
                     items: const [
                       DropdownMenuItem(value: 'STAFF', child: Text('STAFF (Nhân viên phục vụ)')),
                       DropdownMenuItem(value: 'MANAGER', child: Text('MANAGER (Quản lý ca)')),
@@ -375,7 +375,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         'finance': ['Báo cáo Doanh thu & Lợi nhuận', 'Thực thu, COGS & Top món sinh lời'],
         'report': ['Thống kê Ngày & Giao dịch', 'Doanh thu, món khách gọi & lịch sử thu'],
         'cogs': ['Quản lý Thực đơn', 'Giá bán, giá vốn (COGS), biên lãi & xóa món'],
-        'users': ['Tài khoản & Phân quyền RBAC', 'Tạo nhân sự mới, khóa/mở khóa quyền'],
+        'users': ['Tài khoản & Phân quyền', 'Tạo nhân sự mới, khóa/mở khóa tài khoản'],
         'system': ['VietQR & Nhật ký Kiểm toán', 'Ngân hàng nhận tiền & Audit Log bất biến'],
       };
       final meta = titles[_activeModule] ?? ['Admin', ''];
@@ -486,7 +486,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               .map((u) => (u['fullName'] ?? u['username'] ?? '').toString())
               .join(', '),
           category: 'schedule',
-          timeLabel: 'RBAC',
+          timeLabel: 'Tài khoản',
           icon: Icons.lock_person_rounded,
           accentColor: FoodBeerColors.espresso,
           actionLabel: 'Quản lý TK',
@@ -590,9 +590,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     title:
                         'Nhân sự & Phân quyền: ${_users.length - lockedUsers.length}/${_users.length} hoạt động',
                     subtitle: lockedUsers.isEmpty
-                        ? 'Tất cả tài khoản phân quyền RBAC đang hoạt động bình thường'
+                        ? 'Tất cả tài khoản nhân sự đang hoạt động bình thường'
                         : '${lockedUsers.length} tài khoản đang bị khóa truy cập',
-                    trailingTag: 'RBAC',
+                    trailingTag: 'Tài khoản',
                     onTap: () => setState(() => _activeModule = 'users'),
                   ),
                   const SizedBox(height: 18),
@@ -1050,7 +1050,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Tài khoản RBAC (${_users.length})',
+                'Tài khoản nhân sự (${_users.length})',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w800,

@@ -50,9 +50,9 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submitUnifiedLogin([String? quickUser]) async {
-    final identifier = quickUser ?? _idCtrl.text.trim();
-    final password = quickUser != null ? '123456' : _passCtrl.text;
+  Future<void> _submitUnifiedLogin() async {
+    final identifier = _idCtrl.text.trim();
+    final password = _passCtrl.text;
     if (identifier.isEmpty || password.isEmpty) {
       setState(() => _error = 'Vui lòng nhập SĐT / tài khoản và mật khẩu.');
       return;
@@ -175,7 +175,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    _isRegister ? 'Đăng ký Thành viên' : 'Đăng nhập FoodBeer',
+                    _isRegister ? 'Đăng ký Thành viên' : 'Đăng nhập',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 23,
@@ -183,15 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       color: FoodBeerColors.espresso,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _isRegister
-                        ? 'Tạo thẻ thành viên nhận ngay +10 điểm & đổi voucher giảm giá'
-                        : 'Dùng chung cho Hội viên (SĐT) & Nhân sự quán (tài khoản)',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: FoodBeerColors.muted, fontSize: 12.5),
-                  ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 18),
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -339,7 +331,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 : 'Số điện thoại hoặc Tài khoản',
                             hintText: _isRegister
                                 ? '0909 xxx xxx'
-                                : 'VD: 0909888666 hoặc manager',
+                                : 'Nhập số điện thoại hoặc tên đăng nhập',
                             prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
                           ),
                         ),
@@ -385,28 +377,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                         ),
-                        if (!_isRegister) ...[
-                          const SizedBox(height: 14),
-                          const Divider(color: FoodBeerColors.borderSoft),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Đăng nhập nhanh Demo nội bộ (MK: 123456)',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 11.5, color: FoodBeerColors.muted),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.center,
-                            children: [
-                              _demoChip('Chủ quán', 'admin'),
-                              _demoChip('Quản lý', 'manager'),
-                              _demoChip('Phục vụ', 'staff1'),
-                              _demoChip('Bếp KDS', 'kds1'),
-                            ],
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -416,18 +386,6 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _demoChip(String label, String username) {
-    return ActionChip(
-      label: Text(
-        label,
-        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-      ),
-      backgroundColor: const Color(0xFFFAF8F5),
-      side: const BorderSide(color: FoodBeerColors.border),
-      onPressed: _loading ? null : () => _submitUnifiedLogin(username),
     );
   }
 }

@@ -599,7 +599,7 @@ class _GuestShellState extends State<GuestShell> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Gọi món tại bàn 0 PIN • Không gian sân vườn & phòng VIP',
+                        'Gọi món nhanh tại bàn • Không gian sân vườn & phòng VIP',
                         style: TextStyle(
                           color: Color(0xFFE7DDD3),
                           fontSize: 12.5,

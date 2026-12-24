@@ -347,7 +347,7 @@ export default function ManagerWorkspacePage() {
       token: session.token,
       body: JSON.stringify({}),
     });
-    flash('Đã mở phiên bàn & kích hoạt QR 0 PIN!');
+    flash('Đã mở phiên bàn!');
     loadAll();
   };
 

@@ -734,7 +734,7 @@ class _GuestMemberViewState extends State<GuestMemberView> {
               ),
               SizedBox(height: 6),
               Text(
-                'Đăng nhập tại cổng chung FoodBeer (hỗ trợ cả Hội viên & Nhân sự) để tích điểm 10.000đ = 1 điểm và lưu lịch sử đặt bàn.',
+                'Tích điểm 10.000đ = 1 điểm, đổi voucher ưu đãi và theo dõi lịch sử đặt bàn dễ dàng.',
                 style: TextStyle(fontSize: 12.5, color: Colors.white70, height: 1.45),
               ),
             ],

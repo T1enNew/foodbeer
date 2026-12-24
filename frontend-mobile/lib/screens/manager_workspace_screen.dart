@@ -518,7 +518,7 @@ class _ManagerWorkspaceScreenState extends State<ManagerWorkspaceScreen> {
           'Duyệt Ngoại lệ & Hỗ trợ',
           'Hủy/giảm giá, lọc ngầm & khách gọi'
         ],
-        'menu': ['Quản lý Thực đơn', 'Thiết lập món, báo hết & lọc ngầm (ẩn COGS)'],
+        'menu': ['Quản lý Thực đơn', 'Thiết lập món, trạng thái phục vụ & lọc ngầm'],
         'staff': ['Quản lý Nhân sự', 'Danh sách & thêm nhân viên dưới quyền'],
         'hr': ['Phân lịch làm việc', 'Xếp ca tay, sửa & xóa lịch trực'],
         'qr': ['In mã QR Bàn', 'Xem thẻ QR, đổi mã & gửi máy in 80mm'],
