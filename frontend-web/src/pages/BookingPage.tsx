@@ -1,8 +1,11 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Calendar, MapPin, Phone, Clock } from 'lucide-react';
+import { ArrowLeft, Clock, MapPin, Phone } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import ReservationSection, { PublicMenuItem, PublicZoneSpace } from '@/components/ReservationSection';
+import ReservationSection, {
+  PublicMenuItem,
+  PublicZoneSpace,
+} from '@/components/ReservationSection';
 
 export default function BookingPage() {
   const [searchParams] = useSearchParams();
@@ -20,6 +23,7 @@ export default function BookingPage() {
       : 'STANDARD';
 
   useEffect(() => {
+    window.scrollTo(0, 0);
     Promise.all([
       apiFetch<PublicMenuItem[]>('/menu/public').catch(() => []),
       apiFetch<PublicZoneSpace[]>('/zones/public').catch(() => []),
@@ -32,66 +36,71 @@ export default function BookingPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] pb-16 text-[#231914]">
-      {/* Header tối giản đồng bộ Web */}
-      <header className="sticky top-0 z-30 border-b border-[#E8DDD0] bg-[#FAF7F2]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
+    <div className="min-h-screen bg-[#FAF7F2] pb-24 text-[#1C1613] lg:pb-16">
+      {/* Topbar tối giản, tinh tế */}
+      <header className="sticky top-0 z-30 border-b border-[#EAE2D7] bg-[#FAF7F2]/92 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <Link
             to="/"
-            className="group inline-flex items-center gap-2 text-sm font-semibold text-[#5E4E45] transition hover:text-[#231914]"
+            className="group inline-flex items-center gap-1.5 text-sm font-medium text-[#5C4F46] transition-colors hover:text-[#1C1613]"
           >
-            <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
-            <span>Về trang chủ</span>
+            <ArrowLeft className="h-4 w-4 transition-transform duration-200 group-hover:-translate-x-0.5" />
+            <span className="hidden sm:inline">Trang chủ</span>
           </Link>
 
-          <Link to="/" className="font-hand text-3xl font-bold leading-none text-[#231914]">
+          <Link
+            to="/"
+            className="font-display text-lg font-bold tracking-[-0.03em] text-[#1C1613]"
+          >
             FoodBeer<span className="text-[#DC531F]">.</span>
           </Link>
 
           <Link
             to="/menu"
-            className="rounded-full border border-[#DFD4C5] bg-white px-3.5 py-1.5 text-xs font-bold text-[#231914] transition hover:border-[#DC531F] hover:text-[#DC531F]"
+            className="rounded-lg border border-[#E2D8CA] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1C1613] transition-colors hover:border-[#1C1613]"
           >
-            Xem thực đơn
+            Thực đơn
           </Link>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 pt-8 sm:px-6">
-        {/* Tiêu đề màn hình Đặt bàn riêng thoáng rộng */}
-        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <main className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 sm:pt-8">
+        {/* Header trang gọn gàng 1 nhịp nhìn — không lặp tiêu đề */}
+        <div className="mb-6 flex flex-col justify-between gap-3 border-b border-[#EAE2D7] pb-5 md:flex-row md:items-end">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FCECE4] px-3 py-1 text-xs font-bold text-[#DC531F]">
-              <Calendar className="h-3.5 w-3.5" /> Đặt bàn trực tuyến FoodBeer
-            </div>
-            <h1 className="mt-2 font-display text-3xl font-extrabold text-[#231914] sm:text-4xl">
-              Giữ chỗ đẹp &amp;{' '}
-              <span className="font-hand text-4xl text-[#DC531F] sm:text-5xl">
-                Trọn vị tiệc vui
-              </span>
-            </h1>
-            <p className="mt-1.5 text-sm text-[#746358]">
-              Chọn không gian yêu thích (Sân vườn, Phòng lạnh, Phòng VIP), đặt bàn miễn phí hoặc
-              chọn món trước kèm cọc VietQR 30%.
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#DC531F]">
+              Đặt bàn trực tuyến
             </p>
+            <h1 className="mt-1 font-display text-2xl font-semibold tracking-[-0.025em] text-[#1C1613] sm:text-[28px]">
+              Giữ chỗ tại FoodBeer Garden
+            </h1>
           </div>
 
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-[#6E5E53]">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5 text-[#DC531F]" /> 128 Nguyễn Huệ, Q.1
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#6B5B51]">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-[#9A897D]" /> 128 Nguyễn Huệ, Q.1
             </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="h-3.5 w-3.5 text-[#DC531F]" /> 10:00 – 23:30
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#9A897D]" /> 10:00 – 23:30
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#1C1613]">
               <Phone className="h-3.5 w-3.5 text-[#DC531F]" /> 0909 888 666
             </span>
           </div>
         </div>
 
         {loading ? (
-          <div className="rounded-3xl border border-[#E8DDD0] bg-white p-12 text-center text-sm text-[#8A796E]">
-            Đang tải thực đơn &amp; không gian bàn...
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-4 rounded-xl border border-[#EAE2D7] bg-white p-6">
+              <div className="h-10 w-72 animate-pulse rounded-lg bg-[#F3ECE1]" />
+              <div className="grid grid-cols-3 gap-3">
+                <div className="h-28 animate-pulse rounded-lg bg-[#F3ECE1]" />
+                <div className="h-28 animate-pulse rounded-lg bg-[#F3ECE1]" />
+                <div className="h-28 animate-pulse rounded-lg bg-[#F3ECE1]" />
+              </div>
+              <div className="h-24 animate-pulse rounded-lg bg-[#F3ECE1]" />
+            </div>
+            <div className="hidden h-80 animate-pulse rounded-xl border border-[#EAE2D7] bg-white lg:block" />
           </div>
         ) : (
           <ReservationSection

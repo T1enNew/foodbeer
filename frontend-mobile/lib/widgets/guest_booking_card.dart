@@ -307,515 +307,863 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isPreOrder = _mode == 1;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: isPreOrder
-            ? const LinearGradient(
-                colors: [Color(0xFFFFFBF7), Color(0xFFFFF2E8)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              )
-            : null,
-        color: isPreOrder ? null : Colors.white,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: isPreOrder ? const Color(0xFFF0C6AE) : FoodBeerColors.border,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: FoodBeerColors.espresso.withValues(alpha: 0.03),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header + nút Tra cứu / Hủy gọn ở góc phải
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Header tinh gọn 1 nhịp nhìn
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isPreOrder ? 'ĐẶT BÀN KÈM CHỌN MÓN' : 'ĐẶT BÀN TRƯỚC',
-                      style: const TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                        color: FoodBeerColors.terracotta,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Chọn hình thức đặt bàn',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: FoodBeerColors.espresso,
-                      ),
-                    ),
-                  ],
+              Text(
+                'ĐẶT BÀN TRỰC TUYẾN',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                  color: FoodBeerColors.terracotta,
                 ),
               ),
-              InkWell(
-                onTap: () => setState(() {
-                  _mode = _mode == 2 ? 0 : 2;
-                }),
-                borderRadius: BorderRadius.circular(99),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: _mode == 2
-                        ? FoodBeerColors.espresso
-                        : FoodBeerColors.cream,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: FoodBeerColors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _mode == 2
-                            ? Icons.arrow_back_rounded
-                            : Icons.search_rounded,
-                        size: 14,
-                        color:
-                            _mode == 2 ? Colors.white : FoodBeerColors.espresso,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _mode == 2 ? 'Đặt bàn' : 'Tra cứu',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: _mode == 2
-                              ? Colors.white
-                              : FoodBeerColors.espresso,
-                        ),
-                      ),
-                    ],
-                  ),
+              SizedBox(height: 2),
+              Text(
+                'Giữ chỗ tại FoodBeer Garden',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: Color(0xFF1C1613),
                 ),
               ),
             ],
           ),
+        ),
 
-          // 2 THẺ CHỌN HÌNH THỨC KHÁC BIỆT HOÀN TOÀN
-          if (_mode != 2) ...[
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _typeChoiceCard(
-                    selected: _mode == 0,
-                    title: 'Bàn thường',
-                    badge: '0đ cọc',
-                    subtitle: 'Chỉ giữ chỗ, đến quán gọi món',
-                    accent: FoodBeerColors.espresso,
-                    badgeBg: const Color(0xFFECFDF5),
-                    badgeColor: FoodBeerColors.emerald,
-                    onTap: () => setState(() {
-                      _mode = 0;
-                      _activeReservation = null;
-                    }),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _typeChoiceCard(
-                    selected: _mode == 1,
-                    title: 'Bàn + Món',
-                    badge: 'Cọc 30%',
-                    subtitle: 'Bếp nấu sẵn • Khóa hủy 2h',
-                    accent: FoodBeerColors.terracotta,
-                    badgeBg: FoodBeerColors.terracottaSoft,
-                    badgeColor: FoodBeerColors.terracotta,
-                    onTap: () => setState(() {
-                      _mode = 1;
-                      _activeReservation = null;
-                    }),
-                  ),
-                ),
-              ],
-            ),
-          ],
+        // Thanh chuyển chế độ trượt mượt 60fps (Sliding Segmented Control)
+        _buildSlidingModeBar(),
 
-          const SizedBox(height: 16),
+        const SizedBox(height: 14),
 
-          if (_mode == 2)
-            _buildLookupMode()
-          else if (_activeReservation != null)
-            Column(
-              children: [
-                _buildReservationResultCard(_activeReservation!),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () => setState(() => _activeReservation = null),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: FoodBeerColors.espresso,
-                      side: const BorderSide(color: FoodBeerColors.border),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
+        // Nội dung chuyển cảnh mượt (Fade + Slide nhẹ, không khựng)
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, anim) {
+            final slide = Tween<Offset>(
+              begin: const Offset(0, 0.025),
+              end: Offset.zero,
+            ).animate(anim);
+            return FadeTransition(
+              opacity: anim,
+              child: SlideTransition(position: slide, child: child),
+            );
+          },
+          child: _mode == 2
+              ? KeyedSubtree(
+                  key: const ValueKey('booking-lookup'),
+                  child: _buildLookupMode(),
+                )
+              : _activeReservation != null
+                  ? KeyedSubtree(
+                      key: ValueKey(
+                          'booking-result-${_activeReservation!['code']}'),
+                      child: Column(
+                        children: [
+                          _buildReservationResultCard(_activeReservation!),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton(
+                              onPressed: () =>
+                                  setState(() => _activeReservation = null),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF1C1613),
+                                side: const BorderSide(
+                                    color: FoodBeerColors.border),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 13),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                              child: const Text(
+                                '+ Tạo lịch đặt bàn mới',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('booking-form'),
+                      child: _buildUnifiedBookingForm(),
                     ),
-                    child: const Text('+ Tạo lịch đặt bàn mới'),
-                  ),
-                ),
-              ],
-            )
-          else if (_mode == 0)
-            _buildStandardForm()
-          else
-            _buildPreOrderForm(),
-        ],
-      ),
-    );
-  }
-
-  Widget _typeChoiceCard({
-    required bool selected,
-    required String title,
-    required String badge,
-    required String subtitle,
-    required Color accent,
-    required Color badgeBg,
-    required Color badgeColor,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: selected ? accent : FoodBeerColors.border,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-              decoration: BoxDecoration(
-                color: badgeBg,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(
-                badge,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  color: badgeColor,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-                color: selected ? accent : FoodBeerColors.espresso,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 11.5, color: FoodBeerColors.muted, height: 1.3),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// UI 1: ĐẶT BÀN THƯỜNG — NHANH GỌN, TỐI GIẢN, TONE ESPRESSO
-  Widget _buildStandardForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: FoodBeerColors.cream,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Text(
-            '✓ Không cần đặt cọc  •  ✓ Giữ bàn 15p  •  ✓ Hủy miễn phí',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: FoodBeerColors.emerald,
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        _sharedTableFields(accent: FoodBeerColors.espresso),
-        const SizedBox(height: 14),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: _submitting ? null : _submitBooking,
-            style: FilledButton.styleFrom(
-              backgroundColor: FoodBeerColors.espresso,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
-            child: Text(
-              _submitting ? 'Đang giữ bàn...' : 'Giữ bàn ngay • Miễn phí 0đ',
-              style:
-                  const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
-            ),
-          ),
         ),
       ],
     );
   }
 
-  /// UI 2: ĐẶT BÀN + CHỌN MÓN — 3 BƯỚC RÕ RÀNG, TONE TERRACOTTA + BẢNG CỌC 30%
-  Widget _buildPreOrderForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Bước 1
-        _stepCard(
-          step: '1',
-          title: 'THÔNG TIN BÀN & GIỜ VÀO TIỆC',
-          child: _sharedTableFields(accent: FoodBeerColors.terracotta),
-        ),
-        const SizedBox(height: 12),
+  /// Thanh chuyển 3 chế độ có thanh nền trắng trượt mượt theo tab đang chọn
+  Widget _buildSlidingModeBar() {
+    const tabs = [
+      ('Bàn thường', Icons.calendar_today_outlined),
+      ('Bàn + Món', Icons.restaurant_menu_rounded),
+      ('Tra cứu', Icons.search_rounded),
+    ];
 
-        // Bước 2: Chọn món (có xem danh sách món đã chọn ngay trong Bước 2)
-        _stepCard(
-          step: '2',
-          title: 'CHỌN MÓN BẾP CHUẨN BỊ TRƯỚC',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFE8DE),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: FoodBeerColors.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final segW = constraints.maxWidth / 3;
+          return Stack(
             children: [
-              InkWell(
-                onTap: _openPreOrderPickerSheet,
-                borderRadius: BorderRadius.circular(14),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeOutCubic,
+                left: _mode * segW,
+                top: 0,
+                bottom: 0,
+                width: segW,
                 child: Container(
-                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: FoodBeerColors.cream,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _preOrderCount > 0
-                          ? FoodBeerColors.terracotta
-                          : FoodBeerColors.border,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: FoodBeerColors.terracottaSoft,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.restaurant_menu_rounded,
-                            color: FoodBeerColors.terracotta, size: 20),
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: FoodBeerColors.espresso.withValues(alpha: 0.08),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _preOrderCount > 0
-                                  ? 'Đã chọn $_preOrderCount phần • ${formatVnd(_preOrderTotal)}'
-                                  : 'Bấm để mở thực đơn chọn món *',
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: FoodBeerColors.espresso,
-                              ),
-                            ),
-                            Text(
-                              _preOrderCount > 0
-                                  ? 'Bấm để chọn thêm hoặc chỉnh số lượng'
-                                  : 'Bếp chuẩn bị sẵn, vào bàn thưởng thức ngay',
-                              style: const TextStyle(
-                                  fontSize: 12, color: FoodBeerColors.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: FoodBeerColors.terracotta),
                     ],
                   ),
                 ),
               ),
-              if (_preOrderCount > 0) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF8F3),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFF2CEB8)),
-                  ),
-                  child: Column(
-                    children:
-                        _preOrderQty.entries.where((e) => e.value > 0).map((e) {
-                      final m = widget.menuItems.firstWhere(
-                        (x) => x['id'] == e.key,
-                        orElse: () => null,
-                      );
-                      if (m == null) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
+              Row(
+                children: List.generate(3, (idx) {
+                  final active = _mode == idx;
+                  final (label, icon) = tabs[idx];
+                  final iconColor = active
+                      ? (idx == 1
+                          ? FoodBeerColors.terracotta
+                          : const Color(0xFF1C1613))
+                      : FoodBeerColors.subtle;
+                  return Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() {
+                        _mode = idx;
+                        if (idx != 2) _activeReservation = null;
+                      }),
+                      child: Center(
                         child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Expanded(
+                            Icon(icon, size: 14, color: iconColor),
+                            const SizedBox(width: 5),
+                            Flexible(
                               child: Text(
-                                '${e.value}x ${m['name']}',
+                                label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: FoodBeerColors.espresso,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: active
+                                      ? const Color(0xFF1C1613)
+                                      : FoodBeerColors.muted,
                                 ),
-                              ),
-                            ),
-                            Text(
-                              formatVnd(((m['price'] ?? 0) as num) * e.value),
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                                color: FoodBeerColors.terracotta,
                               ),
                             ),
                           ],
                         ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ],
+                      ),
+                    ),
+                  );
+                }),
+              ),
             ],
-          ),
-        ),
-        const SizedBox(height: 12),
+          );
+        },
+      ),
+    );
+  }
 
-        // Bước 3: Bảng tính cọc 30% & khóa hủy 2h
-        _stepCard(
-          step: '3',
-          title: 'CỌC VIETQR (30%) & QUY ĐỊNH HỦY',
+  /// Form đặt bàn thống nhất gọn sạch — giữ nguyên toàn bộ dữ liệu đã nhập khi chuyển Bàn thường <-> Bàn + Món
+  Widget _buildUnifiedBookingForm() {
+    final isPreOrder = _mode == 1;
+    final accent =
+        isPreOrder ? FoodBeerColors.terracotta : const Color(0xFF1C1613);
+    final timeSlots = ['11:30', '17:30', '18:30', '19:30', '20:30', '21:30'];
+    final zonesList = _resolvedZones;
+    final currentZoneMeta = zonesList.firstWhere(
+      (z) => z['name'] == _zone,
+      orElse: () => zonesList.first,
+    );
+    final dayLabel = _dayOffset == 0
+        ? 'Hôm nay'
+        : _dayOffset == 1
+            ? 'Ngày mai'
+            : 'Ngày kia';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1 KHỐI TRẮNG GỌN SẠCH CHO THỜI GIAN, KHÔNG GIAN & THÔNG TIN
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: FoodBeerColors.border),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: FoodBeerColors.cream,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
+              // MỤC 1: THỜI GIAN & SỐ KHÁCH
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: _moneyMiniCol('Tổng món',
-                          formatVnd(_preOrderTotal), FoodBeerColors.espresso),
-                    ),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            vertical: 6, horizontal: 6),
-                        decoration: BoxDecoration(
-                          color: FoodBeerColors.terracottaSoft,
-                          borderRadius: BorderRadius.circular(10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          '1. Thời gian & Số khách',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF1C1613),
+                          ),
                         ),
-                        child: _moneyMiniCol(
-                          'Cọc QR 30%',
-                          formatVnd(_estimatedDeposit),
-                          FoodBeerColors.terracotta,
+                        // Số khách gọn ngay cùng hàng
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: FoodBeerColors.cream,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: FoodBeerColors.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _stepIconBtn(
+                                Icons.remove_rounded,
+                                _guests > 1
+                                    ? () => setState(() => _guests--)
+                                    : null,
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                child: Text(
+                                  '$_guests khách',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: [
+                                      FontFeature.tabularFigures()
+                                    ],
+                                    color: Color(0xFF1C1613),
+                                  ),
+                                ),
+                              ),
+                              _stepIconBtn(
+                                Icons.add_rounded,
+                                _guests < 30
+                                    ? () => setState(() => _guests++)
+                                    : null,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    Expanded(
-                      child: _moneyMiniCol(
-                        'Trả tại quán',
-                        formatVnd(_remainingAtTable),
-                        FoodBeerColors.emerald,
+                    const SizedBox(height: 12),
+
+                    // Chọn ngày nhanh
+                    Row(
+                      children: [
+                        Expanded(child: _dayChip('Hôm nay', 0, accent)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _dayChip('Ngày mai', 1, accent)),
+                        const SizedBox(width: 8),
+                        Expanded(child: _dayChip('Ngày kia', 2, accent)),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+
+                    // Khung giờ 1 chạm trượt ngang mượt
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: timeSlots.map((t) {
+                          final active = _timeSlot == t;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 7),
+                            child: GestureDetector(
+                              onTap: () => setState(() => _timeSlot = t),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 13, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: active ? accent : FoodBeerColors.cream,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color:
+                                        active ? accent : FoodBeerColors.border,
+                                  ),
+                                ),
+                                child: Text(
+                                  t,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures()
+                                    ],
+                                    color: active
+                                        ? Colors.white
+                                        : const Color(0xFF1C1613),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFFBEB),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFDE68A)),
-                ),
-                child: const Text(
-                  '• Hoàn cọc 100% nếu hủy trước giờ hẹn ≥ 2 tiếng.\n• Trong vòng 2 tiếng trước giờ hẹn: khóa tự hủy vì bếp đã sơ chế nguyên liệu.',
-                  style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.45,
-                      color: FoodBeerColors.espresso),
+
+              const Divider(height: 1, color: Color(0xFFEFE8DF)),
+
+              // MỤC 2: CHỌN KHÔNG GIAN CHỖ NGỒI
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 0, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 14),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            '2. Không gian chỗ ngồi',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1C1613),
+                            ),
+                          ),
+                          GestureDetector(
+                            onTap: () => _showZonePreviewSheet(currentZoneMeta),
+                            child: Text(
+                              'Xem ảnh →',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 138,
+                      child: ListView.separated(
+                        padding: const EdgeInsets.only(right: 14),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: zonesList.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 10),
+                        itemBuilder: (_, idx) {
+                          final z = zonesList[idx];
+                          final name = z['name']!;
+                          final active = _zone == name;
+                          final img = z['image']!;
+                          return GestureDetector(
+                            onTap: () => setState(() => _zone = name),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              curve: Curves.easeOutCubic,
+                              width: 152,
+                              decoration: BoxDecoration(
+                                color: active
+                                    ? (isPreOrder
+                                        ? const Color(0xFFFFFBF8)
+                                        : const Color(0xFFFDFBF8))
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color:
+                                      active ? accent : FoodBeerColors.border,
+                                  width: active ? 1.6 : 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Stack(
+                                    children: [
+                                      SizedBox(
+                                        height: 84,
+                                        width: double.infinity,
+                                        child: img.isNotEmpty
+                                            ? Image.network(
+                                                img,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    Container(
+                                                        color: FoodBeerColors
+                                                            .cream),
+                                              )
+                                            : Container(
+                                                color: FoodBeerColors.cream,
+                                                alignment: Alignment.center,
+                                                child: Text(name,
+                                                    style: const TextStyle(
+                                                        color: FoodBeerColors
+                                                            .subtle)),
+                                              ),
+                                      ),
+                                      Positioned(
+                                        top: 6,
+                                        right: 6,
+                                        child: AnimatedScale(
+                                          scale: active ? 1.0 : 0.0,
+                                          duration:
+                                              const Duration(milliseconds: 180),
+                                          curve: Curves.easeOutBack,
+                                          child: Container(
+                                            width: 20,
+                                            height: 20,
+                                            decoration: BoxDecoration(
+                                              color: accent,
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.check_rounded,
+                                              color: Colors.white,
+                                              size: 13,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Padding(
+                                    padding:
+                                        const EdgeInsets.fromLTRB(9, 7, 9, 6),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: active
+                                                ? accent
+                                                : const Color(0xFF1C1613),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          z['capacity']!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                            color: FoodBeerColors.subtle,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              CheckboxListTile(
-                value: _agreePolicy,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                activeColor: FoodBeerColors.terracotta,
-                title: const Text(
-                  'Tôi đồng ý cọc 30% VietQR & quy định khóa hủy trước 2h.',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+
+              const Divider(height: 1, color: Color(0xFFEFE8DF)),
+
+              // MỤC 3: THÔNG TIN NGƯỜI ĐẶT
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '3. Thông tin người đặt',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1C1613),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _cleanInput(
+                      controller: _nameCtrl,
+                      hint: 'Họ và tên *',
+                      icon: Icons.person_outline_rounded,
+                    ),
+                    const SizedBox(height: 8),
+                    _cleanInput(
+                      controller: _phoneCtrl,
+                      hint: 'Số điện thoại *',
+                      icon: Icons.phone_outlined,
+                      keyboardType: TextInputType.phone,
+                    ),
+                    const SizedBox(height: 8),
+                    _cleanInput(
+                      controller: _noteCtrl,
+                      hint: 'Ghi chú thêm (tùy chọn)',
+                      icon: Icons.edit_note_rounded,
+                    ),
+                  ],
                 ),
-                onChanged: (v) => setState(() => _agreePolicy = v ?? false),
               ),
-              const SizedBox(height: 4),
+
+              // MỤC 4: MỞ RỘNG MƯỢT MÀ KHI CHỌN "BÀN + MÓN" (KHÔNG GIẬT LAYOUT)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: isPreOrder
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Divider(height: 1, color: Color(0xFFEFE8DF)),
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      '4. Thực đơn đặt trước',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1C1613),
+                                      ),
+                                    ),
+                                    if (_preOrderCount > 0)
+                                      Text(
+                                        '$_preOrderCount phần',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: FoodBeerColors.terracotta,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                InkWell(
+                                  onTap: _openPreOrderPickerSheet,
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: FoodBeerColors.cream,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: _preOrderCount > 0
+                                            ? FoodBeerColors.terracotta
+                                            : FoodBeerColors.border,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 36,
+                                          height: 36,
+                                          decoration: BoxDecoration(
+                                            color: FoodBeerColors.terracottaSoft,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: const Icon(
+                                            Icons.restaurant_menu_rounded,
+                                            color: FoodBeerColors.terracotta,
+                                            size: 18,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 11),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                _preOrderCount > 0
+                                                    ? 'Đã chọn $_preOrderCount món • ${formatVnd(_preOrderTotal)}'
+                                                    : 'Mở thực đơn chọn món *',
+                                                style: const TextStyle(
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: Color(0xFF1C1613),
+                                                ),
+                                              ),
+                                              Text(
+                                                _preOrderCount > 0
+                                                    ? 'Chạm để thêm hoặc sửa số lượng'
+                                                    : 'Bếp chuẩn bị sẵn trước giờ đến',
+                                                style: const TextStyle(
+                                                  fontSize: 11.5,
+                                                  color: FoodBeerColors.muted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: FoodBeerColors.terracotta,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                if (_preOrderCount > 0) ...[
+                                  const SizedBox(height: 10),
+                                  Container(
+                                    padding: const EdgeInsets.all(11),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBF8),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                          color: const Color(0xFFF0D7C6)),
+                                    ),
+                                    child: Column(
+                                      children: _preOrderQty.entries
+                                          .where((e) => e.value > 0)
+                                          .map((e) {
+                                        final m = widget.menuItems.firstWhere(
+                                          (x) => x['id'] == e.key,
+                                          orElse: () => null,
+                                        );
+                                        if (m == null) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              vertical: 3),
+                                          child: Row(
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  '${e.value}× ${m['name']}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: Color(0xFF1C1613),
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                formatVnd(((m['price'] ?? 0)
+                                                        as num) *
+                                                    e.value),
+                                                style: const TextStyle(
+                                                  fontSize: 12.5,
+                                                  fontWeight: FontWeight.w700,
+                                                  fontFeatures: [
+                                                    FontFeature.tabularFigures()
+                                                  ],
+                                                  color:
+                                                      FoodBeerColors.terracotta,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                ],
+
+                                const SizedBox(height: 12),
+
+                                // Bảng tính tiền cọc gọn 3 cột
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: FoodBeerColors.cream,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: _moneyMiniCol(
+                                          'Tổng món',
+                                          formatVnd(_preOrderTotal),
+                                          const Color(0xFF1C1613),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _moneyMiniCol(
+                                          'Cọc QR 30%',
+                                          formatVnd(_estimatedDeposit),
+                                          FoodBeerColors.terracotta,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _moneyMiniCol(
+                                          'Trả tại quán',
+                                          formatVnd(_remainingAtTable),
+                                          FoodBeerColors.emerald,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Hoàn cọc 100% khi hủy trước giờ hẹn ≥ 2 tiếng. Dưới 2 tiếng khóa tự hủy vì bếp đã chuẩn bị món.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    height: 1.45,
+                                    color: FoodBeerColors.muted,
+                                  ),
+                                ),
+                                CheckboxListTile(
+                                  value: _agreePolicy,
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  activeColor: FoodBeerColors.terracotta,
+                                  title: const Text(
+                                    'Tôi đồng ý cọc 30% VietQR & quy định hủy trước 2h.',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF1C1613),
+                                    ),
+                                  ),
+                                  onChanged: (v) =>
+                                      setState(() => _agreePolicy = v ?? false),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        // Thanh tóm tắt & nút xác nhận gọn sắc
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: FoodBeerColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '$dayLabel, $_timeSlot • $_guests khách • $_zone',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1C1613),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                isPreOrder
+                    ? (_preOrderCount > 0
+                        ? 'Cọc VietQR 30%: ${formatVnd(_estimatedDeposit)} (trừ thẳng vào hóa đơn)'
+                        : 'Vui lòng chọn ít nhất 1 món đặt trước ở mục 4')
+                    : 'Miễn phí 0đ cọc • Giữ bàn 15p • Hủy miễn phí',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: isPreOrder
+                      ? FoodBeerColors.terracotta
+                      : FoodBeerColors.emerald,
+                ),
+              ),
+              const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _submitting ? null : _submitBooking,
-                  icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                  icon: Icon(
+                    isPreOrder
+                        ? Icons.qr_code_2_rounded
+                        : Icons.check_circle_outline_rounded,
+                    size: 18,
+                  ),
                   label: Text(
                     _submitting
-                        ? 'Đang tạo mã VietQR...'
-                        : 'Chốt món & Lấy mã cọc (${formatVnd(_estimatedDeposit)})',
+                        ? (isPreOrder
+                            ? 'Đang tạo mã VietQR...'
+                            : 'Đang giữ bàn...')
+                        : (isPreOrder
+                            ? 'Chốt món & Cọc ${formatVnd(_estimatedDeposit)}'
+                            : 'Xác nhận giữ bàn • 0đ'),
                     style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w800),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: FoodBeerColors.terracotta,
+                    backgroundColor: accent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
               ),
@@ -826,71 +1174,100 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     );
   }
 
-  Widget _stepCard(
-      {required String step, required String title, required Widget child}) {
+  Widget _cleanInput({
+    required TextEditingController controller,
+    required String hint,
+    required IconData icon,
+    TextInputType? keyboardType,
+  }) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      height: 44,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF2CEB8)),
+        color: FoodBeerColors.cream,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: FoodBeerColors.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 20,
-                height: 20,
-                decoration: const BoxDecoration(
-                  color: FoodBeerColors.terracotta,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  step,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: FoodBeerColors.terracotta,
-                ),
-              ),
-            ],
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        style: const TextStyle(fontSize: 13.5, color: Color(0xFF1C1613)),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(fontSize: 13, color: FoodBeerColors.subtle),
+          prefixIcon: Icon(icon, size: 18, color: FoodBeerColors.muted),
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          contentPadding: const EdgeInsets.symmetric(vertical: 11),
+        ),
+      ),
+    );
+  }
+
+  Widget _stepIconBtn(IconData icon, VoidCallback? onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          color: onTap != null ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Icon(
+          icon,
+          size: 16,
+          color:
+              onTap != null ? const Color(0xFF1C1613) : FoodBeerColors.subtle,
+        ),
+      ),
+    );
+  }
+
+  Widget _dayChip(String label, int offset, Color accent) {
+    final active = _dayOffset == offset;
+    return GestureDetector(
+      onTap: () => setState(() => _dayOffset = offset),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? accent : FoodBeerColors.cream,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: active ? accent : FoodBeerColors.border),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: active ? Colors.white : const Color(0xFF1C1613),
           ),
-          const SizedBox(height: 12),
-          child,
-        ],
+        ),
       ),
     );
   }
 
   Widget _moneyMiniCol(String label, String val, Color color) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style:
-                const TextStyle(fontSize: 10.5, color: FoodBeerColors.muted)),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10.5, color: FoodBeerColors.muted),
+        ),
         const SizedBox(height: 2),
         Text(
           val,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w900,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
             fontFeatures: const [FontFeature.tabularFigures()],
             color: color,
           ),
@@ -899,115 +1276,114 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     );
   }
 
-  void _showZonePreviewDialog(Map<String, String> z) {
-    showDialog(
+  /// Bottom sheet xem ảnh không gian sáng hiện đại (đồng bộ editorial menu_image_lightbox)
+  void _showZonePreviewSheet(Map<String, String> z) {
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: FoodBeerColors.cream,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: const Color(0xFF18120E).withValues(alpha: 0.5),
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        ),
         clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Stack(
-              children: [
-                SizedBox(
-                  height: 200,
-                  width: double.infinity,
-                  child: Image.network(
-                    z['image']!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        Container(color: FoodBeerColors.border),
-                  ),
-                ),
-                Positioned(
-                  top: 10,
-                  right: 10,
-                  child: InkWell(
-                    onTap: () => Navigator.pop(ctx),
-                    child: Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.55),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.close,
-                          color: Colors.white, size: 17),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 10,
-                  left: 12,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: FoodBeerColors.terracotta,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    child: Text(
-                      '${z['tag']} • ${z['capacity']}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
                 children: [
-                  Text(
-                    'Khu vực ${z['name']}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: FoodBeerColors.espresso,
+                  AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: Image.network(
+                      z['image']!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          Container(color: FoodBeerColors.cream),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    z['desc']!,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.45,
-                      color: FoodBeerColors.muted,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        setState(() => _zone = z['name']!);
-                        Navigator.pop(ctx);
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: FoodBeerColors.terracotta,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: Text(
-                        'Chọn khu vực ${z['name']}',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: InkWell(
+                      onTap: () => Navigator.pop(ctx),
+                      borderRadius: BorderRadius.circular(99),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close_rounded,
+                            color: Color(0xFF1C1613), size: 18),
                       ),
                     ),
                   ),
                 ],
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${z['tag']!.toUpperCase()}  •  ${z['capacity']}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.0,
+                        color: FoodBeerColors.subtle,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Khu vực ${z['name']}',
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1C1613),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      z['desc']!,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        height: 1.5,
+                        color: Color(0xFF5C4F46),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () {
+                          setState(() => _zone = z['name']!);
+                          Navigator.pop(ctx);
+                        },
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1C1613),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                        ),
+                        child: Text(
+                          'Chọn khu vực ${z['name']}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1030,265 +1406,65 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
     return _zoneMetaList;
   }
 
-  Widget _sharedTableFields({required Color accent}) {
-    final timeSlots = ['11:30', '18:00', '19:00', '20:00'];
-    final zonesList = _resolvedZones;
-    final currentZoneMeta = zonesList.firstWhere(
-      (z) => z['name'] == _zone,
-      orElse: () => zonesList.first,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: FoodBeerColors.cream,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: FoodBeerColors.border),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _circleBtn(Icons.remove,
-                  _guests > 1 ? () => setState(() => _guests--) : null),
-              Text(
-                '$_guests khách',
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w800,
-                  color: FoodBeerColors.espresso,
-                ),
-              ),
-              _circleBtn(Icons.add,
-                  _guests < 30 ? () => setState(() => _guests++) : null),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Chọn khu vực bằng thẻ ảnh trượt ngang sạch gọn, dễ nhìn (lấy live từ Admin/Manager)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Chọn không gian khu vực',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: FoodBeerColors.muted,
-              ),
-            ),
-            InkWell(
-              onTap: () => _showZonePreviewDialog(currentZoneMeta),
-              child: Text(
-                'Xem chi tiết →',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: accent,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 136,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: zonesList.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (_, idx) {
-              final z = zonesList[idx];
-              final name = z['name']!;
-              final active = _zone == name;
-              final img = z['image']!;
-              return InkWell(
-                onTap: () => setState(() => _zone = name),
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  width: 152,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: active ? accent : FoodBeerColors.border,
-                      width: active ? 2 : 1,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Stack(
-                        children: [
-                          SizedBox(
-                            height: 82,
-                            width: double.infinity,
-                            child: img.isNotEmpty
-                                ? Image.network(
-                                    img,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        Container(color: FoodBeerColors.cream),
-                                  )
-                                : Container(
-                                    color: FoodBeerColors.cream,
-                                    alignment: Alignment.center,
-                                    child: Text(name,
-                                        style: const TextStyle(
-                                            color: FoodBeerColors.subtle)),
-                                  ),
-                          ),
-                          if (active)
-                            Positioned(
-                              top: 6,
-                              right: 6,
-                              child: Container(
-                                width: 22,
-                                height: 22,
-                                decoration: BoxDecoration(
-                                  color: accent,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.check,
-                                    color: Colors.white, size: 13),
-                              ),
-                            ),
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(9, 7, 9, 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color:
-                                    active ? accent : FoodBeerColors.espresso,
-                              ),
-                            ),
-                            Text(
-                              z['capacity']!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: FoodBeerColors.muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Giờ đến',
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: FoodBeerColors.muted),
-            ),
-            Row(
-              children: [
-                _miniDayChip('Hôm nay', 0),
-                const SizedBox(width: 6),
-                _miniDayChip('Ngày mai', 1),
-              ],
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: timeSlots.map((t) {
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: t == timeSlots.last ? 0 : 8),
-                child: _pill(t, _timeSlot == t, accent,
-                    () => setState(() => _timeSlot = t)),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _nameCtrl,
-          decoration: const InputDecoration(
-            hintText: 'Họ và tên *',
-            prefixIcon: Icon(Icons.person_outline_rounded, size: 19),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _phoneCtrl,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            hintText: 'Số điện thoại *',
-            prefixIcon: Icon(Icons.phone_outlined, size: 19),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _noteCtrl,
-          decoration: const InputDecoration(
-            hintText: 'Ghi chú (tùy chọn)',
-            prefixIcon: Icon(Icons.edit_note_rounded, size: 19),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildLookupMode() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _lookupCtrl,
-                decoration: const InputDecoration(
-                  hintText: 'Nhập mã RES-... hoặc SĐT',
-                  prefixIcon: Icon(Icons.search_rounded, size: 20),
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: FoodBeerColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Tra cứu lịch đặt bàn',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1C1613),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _searching ? null : _lookup,
-              style: FilledButton.styleFrom(
-                backgroundColor: FoodBeerColors.espresso,
-                foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
+              const SizedBox(height: 3),
+              const Text(
+                'Nhập mã đặt bàn (RES-...) hoặc số điện thoại đã đăng ký.',
+                style: TextStyle(fontSize: 12, color: FoodBeerColors.muted),
               ),
-              child: Text(_searching ? '...' : 'Tìm'),
-            ),
-          ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _cleanInput(
+                      controller: _lookupCtrl,
+                      hint: 'Mã RES-... hoặc SĐT',
+                      icon: Icons.search_rounded,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    height: 44,
+                    child: FilledButton(
+                      onPressed: _searching ? null : _lookup,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF1C1613),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                      child: Text(
+                        _searching ? '...' : 'Tìm',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         if (_lookupResults.isNotEmpty) ...[
           const SizedBox(height: 12),
@@ -1326,285 +1502,250 @@ class _GuestBookingCardState extends State<GuestBookingCard> {
                     ? 'Quá giờ (No-show)'
                     : 'Đã hủy';
 
+    final statusColor = status == 'PENDING_DEPOSIT'
+        ? FoodBeerColors.amber
+        : status == 'CONFIRMED'
+            ? FoodBeerColors.emerald
+            : status == 'CANCELLED'
+                ? FoodBeerColors.rose
+                : FoodBeerColors.muted;
+
     return Container(
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isPreOrder ? const Color(0xFFFFF8F2) : FoodBeerColors.cream,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isPreOrder
-              ? FoodBeerColors.terracotta.withValues(alpha: 0.45)
-              : FoodBeerColors.border,
-          width: 1.2,
-        ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: FoodBeerColors.border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '$code • ${isPreOrder ? 'Bàn + Món' : 'Bàn thường'}',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w900,
-                  color: isPreOrder
-                      ? FoodBeerColors.terracotta
-                      : FoodBeerColors.espresso,
-                ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: const BoxDecoration(
+              color: Color(0xFFFDFBF8),
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFEFE8DF)),
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: FoodBeerColors.border),
-                ),
-                child: Text(
-                  statusLabel,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  code,
                   style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: FoodBeerColors.espresso,
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1C1613),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${res['guestName']} • ${res['guestPhone']}',
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              color: FoodBeerColors.espresso,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: statusColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      statusLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: statusColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          Text(
-            '${_formatDateTime((res['reservedAt'] ?? '').toString())} • ${res['guestCount']} khách • ${res['zone']}',
-            style: const TextStyle(fontSize: 12, color: FoodBeerColors.muted),
-          ),
-          if (items.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  ...items.map((it) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Row(
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${res['guestName']} • ${res['guestPhone']}',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1C1613),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${_formatDateTime((res['reservedAt'] ?? '').toString())} • ${res['guestCount']} khách • ${res['zone']}',
+                  style: const TextStyle(
+                      fontSize: 12.5, color: FoodBeerColors.muted),
+                ),
+                if (items.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: FoodBeerColors.cream,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      children: [
+                        ...items.map((it) => Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${it['qty']}× ${it['itemNameSnapshot']}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF1C1613),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    formatVnd(((it['unitPriceSnapshot'] ?? 0)
+                                            as num) *
+                                        ((it['qty'] ?? 1) as num)),
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures()
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )),
+                        const Divider(
+                            height: 14, color: FoodBeerColors.borderSoft),
+                        Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Expanded(
-                              child: Text(
-                                '${it['qty']}x ${it['itemNameSnapshot']}',
-                                style: const TextStyle(
+                            const Text('Tiền cọc (30%)',
+                                style: TextStyle(
                                     fontSize: 12.5,
-                                    fontWeight: FontWeight.w600),
-                              ),
-                            ),
+                                    fontWeight: FontWeight.w700)),
                             Text(
-                              formatVnd(
-                                  ((it['unitPriceSnapshot'] ?? 0) as num) *
-                                      ((it['qty'] ?? 1) as num)),
+                              formatVnd(deposit),
                               style: const TextStyle(
-                                fontSize: 12.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                                color: FoodBeerColors.terracotta,
                               ),
                             ),
                           ],
                         ),
-                      )),
-                  const Divider(height: 14, color: FoodBeerColors.borderSoft),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Tiền cọc (30%)',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w800)),
-                      Text(
-                        formatVnd(deposit),
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          color: FoodBeerColors.terracotta,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (isPreOrder && status == 'PENDING_DEPOSIT') ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFCD34D)),
-              ),
-              child: Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      qrUrl,
-                      height: 170,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.qr_code_2_rounded, size: 70),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
+                ],
+                if (isPreOrder && status == 'PENDING_DEPOSIT') ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Column(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.network(
+                            qrUrl,
+                            height: 168,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) =>
+                                const Icon(Icons.qr_code_2_rounded, size: 68),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '$bankCode • STK: $bankAccount\nNội dung: $code • Cọc: ${formatVnd(deposit)}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              fontSize: 12, color: Color(0xFF1C1613)),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: _paying ? null : () => _payDeposit(code),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: FoodBeerColors.emerald,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10)),
+                            ),
+                            child: Text(
+                              _paying
+                                  ? 'Đang xác nhận...'
+                                  : 'Giả lập đã chuyển cọc ${formatVnd(deposit)}',
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (status != 'CANCELLED' &&
+                    status != 'CHECKED_IN' &&
+                    status != 'NO_SHOW') ...[
+                  const SizedBox(height: 10),
                   Text(
-                    '$bankCode • STK: $bankAccount\nNội dung: $code • Cọc: ${formatVnd(deposit)}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontSize: 12, color: FoodBeerColors.espresso),
+                    isPreOrder
+                        ? (canCancel
+                            ? 'Hạn chót tự hủy hoàn cọc 100%: ${_formatDateTime((res['cancelDeadline'] ?? '').toString())}'
+                            : 'Đã khóa tự hủy (trong vòng 2 tiếng trước giờ hẹn). Liên hệ Hotline 0909 888 666.')
+                        : 'Đặt bàn thường: Hủy miễn phí trước giờ hẹn.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color:
+                          canCancel ? FoodBeerColors.muted : FoodBeerColors.rose,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton(
-                      onPressed: _paying ? null : () => _payDeposit(code),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: FoodBeerColors.emerald,
-                        foregroundColor: Colors.white,
+                    child: OutlinedButton(
+                      onPressed: (!canCancel || _cancellingCode == code)
+                          ? null
+                          : () => _cancelReservation(code),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: FoodBeerColors.rose,
+                        side: const BorderSide(color: Color(0xFFFECDD3)),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(10)),
                       ),
                       child: Text(
-                        _paying
-                            ? 'Đang xác nhận...'
-                            : 'Giả lập đã chuyển cọc ${formatVnd(deposit)}',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        _cancellingCode == code
+                            ? 'Đang hủy...'
+                            : canCancel
+                                ? 'Hủy đặt bàn'
+                                : 'Đã quá hạn tự hủy',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-          ],
-          if (status != 'CANCELLED' && status != 'CHECKED_IN' && status != 'NO_SHOW') ...[
-            const SizedBox(height: 10),
-            Text(
-              isPreOrder
-                  ? (canCancel
-                      ? 'Hạn chót tự hủy hoàn cọc 100%: ${_formatDateTime((res['cancelDeadline'] ?? '').toString())}'
-                      : 'Đã khóa tự hủy (trong vòng 2 tiếng trước giờ hẹn). Vui lòng gọi Hotline 0909 888 666.')
-                  : 'Đặt bàn thường: Được hủy miễn phí trước giờ hẹn.',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: canCancel ? FoodBeerColors.muted : FoodBeerColors.rose,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton(
-                onPressed: (!canCancel || _cancellingCode == code)
-                    ? null
-                    : () => _cancelReservation(code),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: FoodBeerColors.rose,
-                  side: const BorderSide(color: Color(0xFFFECDD3)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: Text(
-                  _cancellingCode == code
-                      ? 'Đang hủy...'
-                      : canCancel
-                          ? 'Hủy đặt bàn'
-                          : 'Đã quá hạn tự hủy',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-          ],
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _circleBtn(IconData icon, VoidCallback? onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(99),
-      child: Container(
-        width: 32,
-        height: 32,
-        decoration: BoxDecoration(
-          color: onTap != null ? Colors.white : Colors.transparent,
-          shape: BoxShape.circle,
-          border: Border.all(
-              color:
-                  onTap != null ? FoodBeerColors.border : Colors.transparent),
-        ),
-        child: Icon(icon,
-            size: 17,
-            color: onTap != null
-                ? FoodBeerColors.espresso
-                : FoodBeerColors.subtle),
-      ),
-    );
-  }
-
-  Widget _pill(String label, bool active, Color accent, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        decoration: BoxDecoration(
-          color: active ? accent : FoodBeerColors.cream,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: active ? accent : FoodBeerColors.border),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: active ? Colors.white : FoodBeerColors.espresso,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _miniDayChip(String label, int offset) {
-    final active = _dayOffset == offset;
-    return InkWell(
-      onTap: () => setState(() => _dayOffset = offset),
-      borderRadius: BorderRadius.circular(99),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: active ? FoodBeerColors.terracottaSoft : FoodBeerColors.cream,
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: active ? FoodBeerColors.terracotta : FoodBeerColors.muted,
-          ),
-        ),
       ),
     );
   }

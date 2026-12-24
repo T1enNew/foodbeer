@@ -1075,7 +1075,7 @@ class _GuestShellState extends State<GuestShell> {
     return RefreshIndicator(
       onRefresh: _loadData,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
         children: [
           GuestBookingCard(
             api: widget.api,
