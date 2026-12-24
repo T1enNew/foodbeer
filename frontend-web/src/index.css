@@ -74,6 +74,22 @@
   }
 }
 
+@keyframes fb-carousel-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-carousel-progress {
+  transform-origin: left center;
+  animation-name: fb-carousel-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
 @media print {
   @page {
     size: 80mm auto;

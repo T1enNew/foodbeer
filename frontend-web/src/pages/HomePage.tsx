@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarCheck,
-  ChevronLeft,
   ChevronRight,
   Clock,
   Compass,
@@ -23,6 +22,7 @@ import {
 import { API_URL, apiFetch, formatVnd } from '@/lib/api';
 import { PublicZoneSpace } from '@/components/ReservationSection';
 import MenuImageLightbox from '@/components/MenuImageLightbox';
+import ModernCarousel from '@/components/ModernCarousel';
 
 interface MenuItem {
   id: string;
@@ -105,35 +105,10 @@ function resolveImg(url?: string | null) {
   return trimmed.startsWith('http') ? trimmed : `${API_URL}${trimmed}`;
 }
 
-/** Hook đồng bộ chỉ số slide đang xem cho mobile horizontal snap-carousel */
-function useSnapCarousel(itemCount: number) {
-  const railRef = useRef<HTMLDivElement | null>(null);
-  const [activeIdx, setActiveIdx] = useState(0);
-
-  const onScroll = useCallback(() => {
-    const el = railRef.current;
-    if (!el || itemCount <= 1) return;
-    const firstChild = el.firstElementChild as HTMLElement | null;
-    if (!firstChild) return;
-    const step = firstChild.offsetWidth + 14;
-    if (step <= 0) return;
-    const idx = Math.round(el.scrollLeft / step);
-    setActiveIdx(Math.max(0, Math.min(idx, itemCount - 1)));
-  }, [itemCount]);
-
-  const scrollToIdx = useCallback((idx: number) => {
-    const el = railRef.current;
-    if (!el) return;
-    const target = el.children[idx] as HTMLElement | undefined;
-    if (target) {
-      el.scrollTo({
-        left: Math.max(0, target.offsetLeft - 16),
-        behavior: 'smooth',
-      });
-    }
-  }, []);
-
-  return { railRef, activeIdx, onScroll, scrollToIdx };
+/** Lọc ghi chú nội bộ (VD: "(Món giá cao — lọc ngầm)") khỏi mô tả hiển thị cho khách */
+function cleanGuestDesc(desc?: string | null) {
+  if (!desc) return '';
+  return desc.replace(/\s*\([^)]*lọc ngầm[^)]*\)/gi, '').trim();
 }
 
 export default function HomePage() {
@@ -161,7 +136,7 @@ export default function HomePage() {
     return (picks.length >= 3 ? picks : menu).slice(0, 3);
   }, [menu]);
 
-  // 6 món tiêu biểu phân bổ đều nhiều danh mục (không chỉ hiển thị toàn bia)
+  // 6 món tiêu biểu phân bổ đều nhiều danh mục
   const previewMenu = useMemo(() => {
     if (menu.length <= 6) return menu;
     const byCat = new Map<string, MenuItem[]>();
@@ -203,12 +178,8 @@ export default function HomePage() {
     });
   }, [zones]);
 
-  const featuredCarousel = useSnapCarousel(featuredMenu.length);
-  const reviewCarousel = useSnapCarousel(REVIEWS.length);
-  const spaceCarousel = useSnapCarousel(displaySpaces.length);
-
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#1C1613]">
+    <div className="min-h-screen overflow-x-clip bg-[#FAF7F2] text-[#1C1613]">
       {/* TOP NAVIGATION — Gọn sắc trên cả Desktop & Mobile */}
       <header className="sticky top-0 z-40 border-b border-[#EAE2D7]/90 bg-[#FAF7F2]/92 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-5 sm:py-3.5">
@@ -260,9 +231,9 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Mobile Dropdown Nav gọn đẹp có icon & phân tách rõ */}
+        {/* Mobile Dropdown Nav */}
         {mobileMenuOpen && (
-          <div className="border-t border-[#EAE2D7] bg-white px-4 py-3 shadow-lg md:hidden">
+          <div className="animate-panel-in border-t border-[#EAE2D7] bg-white px-4 py-3 shadow-lg md:hidden">
             <nav className="divide-y divide-[#F3ECE2] text-[13.5px] font-semibold text-[#1C1613]">
               <a
                 href="#featured"
@@ -324,11 +295,10 @@ export default function HomePage() {
         )}
       </header>
 
-      {/* SECTION 1: HERO — Ảnh sắc nét 100% trên Mobile (hết lỗi mờ góc ảnh) */}
+      {/* SECTION 1: HERO — Ảnh sắc nét 100% trên Mobile */}
       <section className="mx-auto max-w-6xl px-4 pb-10 pt-4 sm:px-5 sm:pb-14 sm:pt-6">
         <div className="relative overflow-hidden rounded-2xl border border-[#EAE2D7] bg-gradient-to-br from-[#FDFBF7] via-[#F7F1E7] to-[#EFE5D6] shadow-[0_20px_50px_-28px_rgba(28,22,19,0.2)] sm:rounded-[28px]">
           <div className="grid items-center lg:grid-cols-12">
-            {/* Nội dung bên trái (trên Mobile nằm gọn phía trên ảnh) */}
             <div className="relative z-10 p-5 sm:p-10 lg:col-span-6 lg:p-12 lg:pr-6">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-[#DC531F]">
                 Craft Beer • Grill • Moments
@@ -347,7 +317,6 @@ export default function HomePage() {
                 nướng than hoa và lẩu hải sản đậm vị cho mọi buổi tụ họp.
               </p>
 
-              {/* CTA tối ưu cho Mobile (nút chính full-width + 2 nút phụ cân đối) & Desktop */}
               <div className="mt-5 flex flex-col gap-2.5 sm:mt-7 sm:flex-row sm:flex-wrap sm:items-center">
                 <Link
                   to="/scan"
@@ -374,7 +343,6 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* 3 Điểm nổi bật gọn gàng */}
               <div className="mt-6 grid grid-cols-3 gap-2 border-t border-[#E6DACB] pt-4 sm:mt-8 sm:gap-4 sm:pt-5">
                 <div className="flex flex-col gap-1">
                   <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#FCECE4] text-[#DC531F]">
@@ -408,24 +376,21 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Khung ảnh Hero: Sắc nét tuyệt đối trên Mobile (chỉ dùng gradient chuyển tiếp trên lg desktop) */}
+            {/* Khung ảnh Hero sắc nét 100% trên Mobile */}
             <div className="relative aspect-[4/3] w-full overflow-hidden sm:aspect-[16/10] lg:col-span-6 lg:aspect-auto lg:h-full lg:min-h-[510px]">
               <img
                 src="https://images.unsplash.com/photo-1544025162-d76694265947?w=1200&q=85"
                 alt="FoodBeer Signature Grill"
                 className="h-full w-full object-cover"
               />
-              {/* Desktop: chuyển sắc mềm ở mép trái tiếp giáp cột chữ */}
               <div className="pointer-events-none absolute inset-y-0 left-0 hidden w-24 bg-gradient-to-r from-[#F4ECE0] via-[#F4ECE0]/40 to-transparent lg:block" />
-              {/* Mobile: chỉ phủ tối rất nhẹ ở đáy để thẻ nổi rõ chữ, tuyệt đối không làm mờ góc ảnh */}
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/45 to-transparent lg:hidden" />
 
-              {/* Thẻ Signature Draft gọn tinh tế */}
               <div className="absolute bottom-3 left-3 right-3 flex items-center gap-3 rounded-xl border border-white/70 bg-white/95 p-2.5 shadow-lg backdrop-blur-md sm:bottom-5 sm:left-auto sm:right-5 sm:w-72 sm:p-3">
                 <img
                   src="https://images.unsplash.com/photo-1575037614876-c38a4d44f5b8?w=200&q=80"
                   alt="Craft Beer"
-                  className="h-12 w-12 shrink-0 rounded-lg object-cover sm:h-13 sm:w-13"
+                  className="h-12 w-12 shrink-0 rounded-lg object-cover"
                 />
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-[#DC531F]">
@@ -444,9 +409,9 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* SECTION 2: MÓN ĐƯỢC YÊU THÍCH — Mobile Carousel vuốt mượt + Desktop 3 cột */}
+      {/* SECTION 2: MÓN ĐƯỢC YÊU THÍCH — Modern Spring Carousel trên Mobile + 3 cột Desktop */}
       <section id="featured" className="mx-auto max-w-6xl px-4 py-8 sm:px-5 sm:py-12">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div className="mb-5 flex flex-col justify-between gap-3 md:mb-6 md:flex-row md:items-end">
           <div className="max-w-lg">
             <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#DC531F]">
               <Flame className="h-3.5 w-3.5" /> Gợi ý từ bếp trưởng
@@ -460,61 +425,38 @@ export default function HomePage() {
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-3 md:justify-end">
-            <Link
-              to="/menu"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2D8CA] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613]"
-            >
-              Xem thực đơn <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-            {/* Nút điều hướng Carousel nhanh trên Mobile */}
-            {featuredMenu.length > 1 && (
-              <div className="flex items-center gap-1.5 md:hidden">
-                <button
-                  type="button"
-                  aria-label="Món trước"
-                  disabled={featuredCarousel.activeIdx === 0}
-                  onClick={() => featuredCarousel.scrollToIdx(featuredCarousel.activeIdx - 1)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2D8CA] bg-white text-[#1C1613] disabled:opacity-35"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Món tiếp theo"
-                  disabled={featuredCarousel.activeIdx >= featuredMenu.length - 1}
-                  onClick={() => featuredCarousel.scrollToIdx(featuredCarousel.activeIdx + 1)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E2D8CA] bg-white text-[#1C1613] disabled:opacity-35"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
+          <Link
+            to="/menu"
+            className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#E2D8CA] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1613] transition hover:border-[#1C1613]"
+          >
+            Xem thực đơn <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
 
-        {/* Mobile: Snap Carousel vuốt ngang mượt (hé thẻ tiếp theo) | Desktop: 3 cột */}
-        <div
-          ref={featuredCarousel.railRef}
-          onScroll={featuredCarousel.onScroll}
-          className="no-scrollbar -mx-4 mt-5 flex snap-x snap-mandatory gap-3.5 overflow-x-auto scroll-smooth px-4 pb-2 md:mx-0 md:mt-6 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0 md:pb-0"
-        >
-          {featuredMenu.map((item) => {
+        <ModernCarousel
+          items={featuredMenu}
+          keyExtractor={(item) => item.id}
+          autoPlayMs={5400}
+          variant="light"
+          desktopGridClass="md:grid md:grid-cols-3 md:gap-5"
+          renderSlide={(item, _idx, isActive) => {
             const img = resolveImg(item.imageUrl);
+            const desc = cleanGuestDesc(item.description);
             return (
               <button
-                key={item.id}
                 type="button"
                 onClick={() => setPreviewItem(item)}
-                className="group flex w-[80%] max-w-[320px] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-[#EAE2D7] bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#D3C5B4] hover:shadow-md md:w-auto md:max-w-none"
+                className="group flex h-full w-full flex-col overflow-hidden rounded-xl border border-[#EAE2D7] bg-white text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#D3C5B4] hover:shadow-md"
               >
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#F3ECE1]">
+                <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#F3ECE1] md:aspect-[4/3]">
                   <img
-                    src={img || 'https://placehold.co/500x380/F3ECE1/231914?text=FoodBeer'}
+                    src={img || 'https://placehold.co/600x400/F3ECE1/231914?text=FoodBeer'}
                     alt={item.name}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                    className={`h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105 ${
+                      isActive ? 'scale-100' : 'scale-105'
+                    }`}
                   />
-                  <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-[#DC531F] px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-white shadow-sm">
+                  <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-md bg-[#DC531F] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-white shadow-sm">
                     <Star className="h-2.5 w-2.5 fill-white" /> Best Pick
                   </span>
                 </div>
@@ -527,9 +469,9 @@ export default function HomePage() {
                     <h3 className="mt-1 line-clamp-2 text-[15px] font-semibold leading-snug text-[#1C1613] group-hover:text-[#DC531F]">
                       {item.name}
                     </h3>
-                    {item.description && (
+                    {desc && (
                       <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#6B5B51]">
-                        {item.description}
+                        {desc}
                       </p>
                     )}
                   </div>
@@ -542,36 +484,17 @@ export default function HomePage() {
                       <span className="ml-1 text-[11px] text-[#9A897D]">/ {item.unit}</span>
                     </div>
                     <span className="text-[11.5px] font-semibold text-[#7A6A5F] group-hover:text-[#1C1613]">
-                      Chi tiết →
+                      Xem chi tiết →
                     </span>
                   </div>
                 </div>
               </button>
             );
-          })}
-        </div>
-
-        {/* Chỉ báo trang Carousel cho Mobile */}
-        {featuredMenu.length > 1 && (
-          <div className="mt-3 flex items-center justify-center gap-1.5 md:hidden">
-            {featuredMenu.map((item, idx) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={`Chuyển đến món ${idx + 1}`}
-                onClick={() => featuredCarousel.scrollToIdx(idx)}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
-                  featuredCarousel.activeIdx === idx
-                    ? 'w-5 bg-[#DC531F]'
-                    : 'w-1.5 bg-[#D8CBB9]'
-                }`}
-              />
-            ))}
-          </div>
-        )}
+          }}
+        />
       </section>
 
-      {/* SECTION 3: THỰC ĐƠN TIÊU BIỂU — Cân đối đa danh mục, hiển thị chuẩn danh mục */}
+      {/* SECTION 3: THỰC ĐƠN TIÊU BIỂU */}
       <section id="menu" className="mx-auto max-w-6xl px-4 py-8 sm:px-5 sm:py-12">
         <div className="mb-5 flex items-end justify-between gap-3 border-b border-[#EAE2D7] pb-3.5">
           <div>
@@ -651,37 +574,36 @@ export default function HomePage() {
           </>
         )}
 
-        {/* SECTION 3B: ĐÁNH GIÁ THỰC KHÁCH — Mobile Carousel gọn đẹp + Desktop 3 cột */}
+        {/* SECTION 3B: ĐÁNH GIÁ THỰC KHÁCH — Modern Animated Carousel trên Mobile */}
         <div className="mt-10 sm:mt-12">
-          <div className="mb-3.5 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-0.5 text-amber-500">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Star key={n} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                ))}
-              </div>
-              <span className="text-xs font-semibold text-[#1C1613]">4.9 / 5</span>
-              <span className="text-xs text-[#8A796E]">• Cảm nhận từ thực khách</span>
+          <div className="mb-3.5 flex items-center gap-2">
+            <div className="flex items-center gap-0.5 text-amber-500">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star key={n} className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+              ))}
             </div>
+            <span className="text-xs font-semibold text-[#1C1613]">4.9 / 5</span>
+            <span className="text-xs text-[#8A796E]">• Cảm nhận từ thực khách</span>
           </div>
 
-          <div
-            ref={reviewCarousel.railRef}
-            onScroll={reviewCarousel.onScroll}
-            className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3.5 overflow-x-auto scroll-smooth px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0"
-          >
-            {REVIEWS.map((r) => (
-              <div
-                key={r.name}
-                className="flex w-[84%] max-w-[330px] shrink-0 snap-start flex-col justify-between rounded-xl border border-[#EAE2D7] bg-white p-4 shadow-sm md:w-auto md:max-w-none sm:p-5"
-              >
+          <ModernCarousel
+            items={REVIEWS}
+            keyExtractor={(r) => r.name}
+            autoPlayMs={5800}
+            variant="light"
+            desktopGridClass="md:grid md:grid-cols-3 md:gap-4"
+            renderSlide={(r) => (
+              <div className="flex h-full flex-col justify-between rounded-xl border border-[#EAE2D7] bg-white p-5 shadow-sm">
                 <div>
-                  <div className="flex items-center gap-0.5 text-amber-400">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star key={n} className="h-3 w-3 fill-amber-400" />
-                    ))}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-0.5 text-amber-400">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <Star key={n} className="h-3.5 w-3.5 fill-amber-400" />
+                      ))}
+                    </div>
+                    <span className="text-[11px] font-medium text-[#9A897D]">Khách đã dùng bữa</span>
                   </div>
-                  <p className="mt-2.5 text-[13px] leading-relaxed text-[#4A3B33]">
+                  <p className="mt-3 text-[13.5px] leading-relaxed text-[#3A2E28]">
                     &ldquo;{r.quote}&rdquo;
                   </p>
                 </div>
@@ -696,30 +618,15 @@ export default function HomePage() {
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Dots chỉ báo cho Mobile */}
-          <div className="mt-3 flex items-center justify-center gap-1.5 md:hidden">
-            {REVIEWS.map((r, idx) => (
-              <button
-                key={r.name}
-                type="button"
-                aria-label={`Đánh giá ${idx + 1}`}
-                onClick={() => reviewCarousel.scrollToIdx(idx)}
-                className={`h-1.5 rounded-full transition-all duration-200 ${
-                  reviewCarousel.activeIdx === idx ? 'w-5 bg-[#1C1613]' : 'w-1.5 bg-[#D8CBB9]'
-                }`}
-              />
-            ))}
-          </div>
+            )}
+          />
         </div>
       </section>
 
-      {/* SECTION 4: KHÔNG GIAN & TRẢI NGHIỆM — Mobile Carousel + Link thẳng sang trang /space */}
+      {/* SECTION 4: KHÔNG GIAN & TRẢI NGHIỆM — Cinematic Dark Carousel + Link thẳng sang /space */}
       <section className="my-4 bg-[#18120E] py-10 text-[#FAF7F2] sm:my-6 sm:py-14">
         <div className="mx-auto max-w-6xl px-4 sm:px-5">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="mb-5 flex flex-col justify-between gap-3 sm:mb-6 sm:flex-row sm:items-end">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#F4A07B]">
                 Không gian FoodBeer
@@ -737,25 +644,27 @@ export default function HomePage() {
             </Link>
           </div>
 
-          <div
-            ref={spaceCarousel.railRef}
-            onScroll={spaceCarousel.onScroll}
-            className="no-scrollbar -mx-4 mt-5 flex snap-x snap-mandatory gap-3.5 overflow-x-auto scroll-smooth px-4 pb-2 md:mx-0 md:mt-6 md:grid md:grid-cols-3 md:gap-5 md:overflow-visible md:px-0 md:pb-0"
-          >
-            {displaySpaces.slice(0, 3).map((sp) => (
+          <ModernCarousel
+            items={displaySpaces.slice(0, 3)}
+            keyExtractor={(sp) => sp.id}
+            autoPlayMs={5000}
+            variant="dark"
+            desktopGridClass="md:grid md:grid-cols-3 md:gap-5"
+            renderSlide={(sp, _idx, isActive) => (
               <Link
-                key={sp.id}
                 to="/space"
-                className="group relative w-[84%] max-w-[330px] shrink-0 snap-start overflow-hidden rounded-xl border border-white/10 bg-[#231B16] md:w-auto md:max-w-none"
+                className="group relative block overflow-hidden rounded-xl border border-white/12 bg-[#231B16]"
               >
-                <div className="aspect-[4/3] w-full overflow-hidden">
+                <div className="aspect-[16/10] w-full overflow-hidden md:aspect-[4/3]">
                   <img
                     src={sp.imageUrl}
                     alt={sp.name}
-                    className="h-full w-full object-cover opacity-90 transition duration-500 group-hover:scale-105"
+                    className={`h-full w-full object-cover opacity-90 transition-transform duration-700 ease-out group-hover:scale-105 ${
+                      isActive ? 'scale-100' : 'scale-105'
+                    }`}
                   />
                 </div>
-                <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-black/85 via-black/25 to-transparent p-4">
+                <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-black/88 via-black/25 to-transparent p-4">
                   <div className="flex justify-end">
                     <span className="rounded-md bg-black/55 px-2.5 py-1 text-[10.5px] font-semibold text-white backdrop-blur-sm">
                       {sp.capacityText}
@@ -766,34 +675,18 @@ export default function HomePage() {
                     <h3 className="mt-0.5 font-display text-lg font-semibold text-white">
                       {sp.name}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/75">
+                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-white/80">
                       {sp.shortDesc}
                     </p>
                   </div>
                 </div>
               </Link>
-            ))}
-          </div>
-
-          {displaySpaces.length > 1 && (
-            <div className="mt-3 flex items-center justify-center gap-1.5 md:hidden">
-              {displaySpaces.slice(0, 3).map((sp, idx) => (
-                <button
-                  key={sp.id}
-                  type="button"
-                  aria-label={`Không gian ${idx + 1}`}
-                  onClick={() => spaceCarousel.scrollToIdx(idx)}
-                  className={`h-1.5 rounded-full transition-all duration-200 ${
-                    spaceCarousel.activeIdx === idx ? 'w-5 bg-[#DC531F]' : 'w-1.5 bg-white/30'
-                  }`}
-                />
-              ))}
-            </div>
-          )}
+            )}
+          />
         </div>
       </section>
 
-      {/* SECTION 5: ĐẶT BÀN TRƯỚC & GHÉ QUÁN HÔM NAY — Gọn đẹp đến cuối trang */}
+      {/* SECTION 5: ĐẶT BÀN TRƯỚC & GHÉ QUÁN HÔM NAY — Căn khít 100% không tràn viền trên Mobile */}
       <section id="booking" className="mx-auto max-w-6xl px-4 py-10 sm:px-5 sm:py-14">
         <div className="mb-6 text-left sm:mb-8 sm:text-center">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#DC531F]">
@@ -808,47 +701,50 @@ export default function HomePage() {
         </div>
 
         <div className="grid gap-5 lg:grid-cols-2">
-          {/* Card Trái: Dẫn vào Đặt bàn + Chọn nhanh khu vực */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#EAE2D7] bg-white p-5 shadow-sm sm:p-6">
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-[#FCECE4] px-2.5 py-1 text-[11px] font-semibold text-[#DC531F]">
-                    <CalendarCheck className="h-3.5 w-3.5" /> Giữ chỗ trực tuyến
-                  </span>
-                  <h3 className="mt-2.5 font-display text-lg font-semibold text-[#1C1613] sm:text-xl">
-                    Đặt Bàn Trước, Giữ Chỗ Đẹp
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#6B5B51]">
-                    Chọn nhanh khu vực bạn thích hoặc bấm vào trang Không gian để xem ảnh chi tiết.
-                  </p>
-                </div>
+          {/* Card Trái: Dẫn vào Đặt bàn (min-w-0 + overflow-hidden chặn tràn ngang tuyệt đối) */}
+          <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE2D7] bg-white p-4 shadow-sm sm:p-6">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 rounded-md bg-[#FCECE4] px-2.5 py-1 text-[11px] font-semibold text-[#DC531F]">
+                  <CalendarCheck className="h-3.5 w-3.5" /> Giữ chỗ trực tuyến
+                </span>
                 <Link
                   to="/space"
-                  className="shrink-0 text-xs font-semibold text-[#DC531F] hover:underline"
+                  className="text-xs font-semibold text-[#DC531F] hover:underline"
                 >
                   Xem không gian →
                 </Link>
               </div>
 
-              {/* Strip chọn khu vực: cuộn ngang thoáng trên Mobile, 3 cột trên Desktop */}
-              <div className="no-scrollbar -mx-1 mt-4 flex gap-2.5 overflow-x-auto px-1 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0">
+              <h3 className="mt-3 font-display text-lg font-semibold text-[#1C1613] sm:text-xl">
+                Đặt Bàn Trước, Giữ Chỗ Đẹp
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#6B5B51]">
+                Chọn nhanh khu vực bạn thích để đặt chỗ trực tuyến trong 30 giây.
+              </p>
+
+              {/* 3 khu vực cân khít 100% chiều rộng thẻ — không tràn viền */}
+              <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-2.5">
                 {displaySpaces.slice(0, 3).map((z) => (
                   <Link
                     key={z.id}
                     to={`/booking?zone=${encodeURIComponent(z.name)}`}
-                    className="group w-[148px] shrink-0 overflow-hidden rounded-xl border border-[#EAE2D7] bg-[#FAF7F2] transition hover:border-[#DC531F] sm:w-auto"
+                    className="group min-w-0 overflow-hidden rounded-lg border border-[#EAE2D7] bg-[#FAF7F2] transition hover:border-[#DC531F]"
                   >
-                    <div className="aspect-[16/10] overflow-hidden bg-[#EFE7DC]">
+                    <div className="aspect-[4/3] overflow-hidden bg-[#EFE7DC]">
                       <img
                         src={z.imageUrl}
                         alt={z.name}
                         className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                       />
                     </div>
-                    <div className="p-2.5">
-                      <div className="truncate text-xs font-semibold text-[#1C1613]">{z.name}</div>
-                      <div className="text-[11px] text-[#7A6A5F]">{z.capacityText}</div>
+                    <div className="px-2 py-2">
+                      <div className="truncate text-[11.5px] font-semibold text-[#1C1613] sm:text-xs">
+                        {z.name}
+                      </div>
+                      <div className="truncate text-[10px] text-[#7A6A5F] sm:text-[11px]">
+                        {z.capacityText}
+                      </div>
                     </div>
                   </Link>
                 ))}
@@ -886,12 +782,12 @@ export default function HomePage() {
           </div>
 
           {/* Card Phải: Thông tin ghé quán + Gọi nhanh / Chỉ đường */}
-          <div className="flex flex-col justify-between rounded-xl border border-[#EAE2D7] bg-white p-5 shadow-sm sm:p-6">
-            <div>
+          <div className="flex min-w-0 flex-col justify-between overflow-hidden rounded-xl border border-[#EAE2D7] bg-white p-4 shadow-sm sm:p-6">
+            <div className="min-w-0">
               <span className="inline-flex items-center gap-1 rounded-md bg-[#F3ECE1] px-2.5 py-1 text-[11px] font-semibold text-[#1C1613]">
                 <MapPin className="h-3.5 w-3.5 text-[#DC531F]" /> Trung tâm Quận 1
               </span>
-              <h3 className="mt-2.5 font-display text-lg font-semibold text-[#1C1613] sm:text-xl">
+              <h3 className="mt-3 font-display text-lg font-semibold text-[#1C1613] sm:text-xl">
                 Ghé Quán Hôm Nay, Trọn Trải Nghiệm
               </h3>
 
