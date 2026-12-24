@@ -4,6 +4,7 @@ import '../core/api_client.dart';
 import '../core/local_notification_service.dart';
 import '../core/realtime_socket_service.dart';
 import '../widgets/menu_manage_view.dart';
+import '../widgets/my_schedule_view.dart';
 import '../widgets/role_hub_widgets.dart';
 import '../widgets/web_chrome.dart';
 import 'notifications_screen.dart';
@@ -504,7 +505,14 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
                           onRefresh: () => _refresh(),
                           onSnack: _snack,
                         )
-                      : _buildMyShiftTab(),
+                      : MyScheduleView(
+                          schedules: _mySchedules,
+                          busyScheduleId: _busyKey != null && _busyKey!.startsWith('shift-')
+                              ? _busyKey!.substring(6)
+                              : null,
+                          onRefresh: () => _refresh(),
+                          onUpdateSelfStatus: _updateSelfShiftStatus,
+                        ),
       bottomNavigationBar: WebBottomNavBar(
         currentIndex: _tabIdx,
         onTap: (idx) => setState(() => _tabIdx = idx),
@@ -1623,202 +1631,6 @@ class _StaffWorkspaceScreenState extends State<StaffWorkspaceScreen> {
       onRefresh: () => _refresh(),
       onOpenTable: _openTableDetail,
       onSnack: _snack,
-    );
-  }
-
-  Widget _buildMyShiftTab() {
-    final todayStr = todayIsoDate();
-    final sorted = List<Map<String, dynamic>>.from(
-      _mySchedules.map((e) => Map<String, dynamic>.from(e as Map)),
-    )..sort((a, b) {
-        final da = (a['workDate'] ?? '').toString();
-        final db = (b['workDate'] ?? '').toString();
-        final aToday = da == todayStr ? 0 : (da.compareTo(todayStr) > 0 ? 1 : 2);
-        final bToday = db == todayStr ? 0 : (db.compareTo(todayStr) > 0 ? 1 : 2);
-        if (aToday != bToday) return aToday.compareTo(bToday);
-        return da.compareTo(db);
-      });
-
-    return RefreshIndicator(
-      color: FoodBeerColors.terracotta,
-      onRefresh: _refresh,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
-        children: [
-          const Text(
-            'Lịch làm việc của tôi',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: FoodBeerColors.espresso,
-            ),
-          ),
-          const SizedBox(height: 3),
-          const Text(
-            'Đồng bộ trực tiếp với bảng xếp ca của Quản lý. Chạm Vào ca hoặc Kết ca khi bắt đầu và kết thúc ca trực.',
-            style: TextStyle(fontSize: 12.5, color: FoodBeerColors.muted),
-          ),
-          const SizedBox(height: 12),
-          if (sorted.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: FoodBeerColors.border),
-              ),
-              child: const Text(
-                'Chưa có lịch ca làm việc nào được phân công.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: FoodBeerColors.muted, fontSize: 13),
-              ),
-            )
-          else
-            ...sorted.map((s) {
-              final id = (s['id'] ?? '').toString();
-              final workDate = (s['workDate'] ?? '').toString();
-              final isToday = workDate == todayStr;
-              final status = (s['status'] ?? 'SCHEDULED').toString();
-              final busy = _busyKey == 'shift-$id';
-              final isCheckedIn = status == 'CHECKED_IN';
-              final isCompleted = status == 'COMPLETED';
-
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: isToday ? const Color(0xFFFFF8F3) : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isToday
-                        ? FoodBeerColors.terracotta.withValues(alpha: 0.55)
-                        : FoodBeerColors.border,
-                    width: isToday ? 1.3 : 1,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  if (isToday) ...[
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: FoodBeerColors.terracotta,
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: const Text(
-                                        'HÔM NAY',
-                                        style: TextStyle(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      '${s['shiftName']} • ${_formatViDate(workDate)}',
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: FoodBeerColors.espresso,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${s['startTime']} – ${s['endTime']}${(s['note'] ?? '').toString().isNotEmpty ? ' • ${s['note']}' : ''}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: FoodBeerColors.terracotta,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isCheckedIn
-                                ? const Color(0xFFECFDF5)
-                                : isCompleted
-                                    ? const Color(0xFFF0F9FF)
-                                    : FoodBeerColors.cream,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Text(
-                            _shiftStatusLabel(status),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: isCheckedIn
-                                  ? FoodBeerColors.emerald
-                                  : isCompleted
-                                      ? const Color(0xFF0369A1)
-                                      : FoodBeerColors.muted,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (isToday && status == 'SCHEDULED') ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 40,
-                        child: FilledButton.icon(
-                          onPressed:
-                              busy ? null : () => _updateSelfShiftStatus(id, 'CHECKED_IN'),
-                          icon: const Icon(Icons.login_rounded, size: 16),
-                          label: const Text('Bắt đầu vào ca'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: FoodBeerColors.emerald,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ] else if (isCheckedIn) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 40,
-                        child: FilledButton.icon(
-                          onPressed:
-                              busy ? null : () => _updateSelfShiftStatus(id, 'COMPLETED'),
-                          icon: const Icon(Icons.logout_rounded, size: 16),
-                          label: const Text('Kết thúc ca làm việc'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: FoodBeerColors.espresso,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            }),
-        ],
-      ),
     );
   }
 }
